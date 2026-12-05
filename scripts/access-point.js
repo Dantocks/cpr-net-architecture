@@ -813,26 +813,46 @@ async function syncStealth(message) {
     else if (result === "maintained" && state === "active" && unaware.length)
         await doc.update(Object.fromEntries(unaware.map(id => [`flags.${MODULE}.${RUN_FLAG}.stealthSeen.${id}`, true])));
 }
-// GM-Edit: the "Netrunning" button opens a journal (entry or page) – left-click opens it, a right-click of the GM links another one
-const NETRUNNING_PAGE = "JournalEntry.2wmh34vKvI4S3MTG.JournalEntryPage.paODQf8AR8AuwhiH";
+// The "Netrunning" button opens a journal (entry or page) the GM links – left-click opens it, a right-click of the GM links another one.
+// v1.10.6: no journal is linked by default. The old default page only existed in the author's world; a world that used it
+// gets it linked once (see registerAccessPoints, setting "netRulesJournalChecked").
+const LEGACY_PAGE = "JournalEntry.2wmh34vKvI4S3MTG.JournalEntryPage.paODQf8AR8AuwhiH";
 function netJournalUuid() {
     try {
-        return game.settings.get(MODULE, "netRulesJournal") || NETRUNNING_PAGE;
+        return String(game.settings.get(MODULE, "netRulesJournal") ?? "");
     }
     catch {
-        return NETRUNNING_PAGE;
+        return "";
+    }
+}
+function journalDoc(uuid) {
+    if (!uuid)
+        return null;
+    try {
+        return globalThis.fromUuidSync?.(uuid) ?? null;
+    }
+    catch {
+        return null;
     }
 }
 function netJournalName() {
-    const doc = globalThis.fromUuidSync?.(netJournalUuid());
+    const doc = journalDoc(netJournalUuid());
     return doc ? (doc.documentName === "JournalEntryPage" ? `${doc.parent?.name} › ${doc.name}` : doc.name) : "";
 }
 const netRulesTitle = () => {
+    if (!netJournalUuid())
+        return `Netrunning rules: no journal linked yet${game.user.isGM ? " – click or right-click: link a journal" : ""}`;
     const name = netJournalName();
     return `Open the journal${name ? ` "${name}"` : ""}${game.user.isGM ? " – right-click: link another journal" : ""}`;
 };
-async function openNetrunningPage() {
-    const doc = await fromUuid(netJournalUuid());
+async function openNetrunningPage(onChange) {
+    const uuid = netJournalUuid();
+    if (!uuid) {
+        if (game.user.isGM)
+            return chooseNetJournal(onChange);
+        return void ui.notifications.info("No journal is linked to this button yet – the GM can link one.");
+    }
+    const doc = await fromUuid(uuid);
     if (!doc)
         return void ui.notifications.warn(`The linked journal was not found.${game.user.isGM ? " Right-click the button to link another one." : ""}`);
     const isPage = doc.documentName === "JournalEntryPage", entry = isPage ? doc.parent : doc;
@@ -857,13 +877,13 @@ async function chooseNetJournal(onChange) {
     <p class="notes" style="margin:0 0 6px">Choose the journal or one of its pages – or drop a journal / page from the sidebar here.</p>
     <input type="text" name="search" placeholder="Search …" style="margin-bottom:4px">
     <select name="journal" size="14" style="width:100%;height:auto">${options}</select>
-    <p class="notes" style="margin:6px 0 0">Linked now: <b data-current>${esc(netJournalName() || "(not found)")}</b></p>
+    <p class="notes" style="margin:6px 0 0">Linked now: <b data-current>${esc(netJournalName() || (current ? "(not found)" : "(none)"))}</b></p>
   </form>`;
     const failed = (error) => ui.notifications.error(String(error?.message ?? error));
     const save = async (uuid) => {
-        await game.settings.set(MODULE, "netRulesJournal", uuid === NETRUNNING_PAGE ? "" : uuid);
-        onChange();
-        ui.notifications.info(`Netrunning button → ${netJournalName() || "journal"}`);
+        await game.settings.set(MODULE, "netRulesJournal", uuid);
+        onChange?.();
+        ui.notifications.info(uuid ? `Netrunning button → ${netJournalName() || "journal"}` : "Netrunning button: no journal linked");
     };
     new Dialog({
         title: "Netrunning button: link a journal",
@@ -874,7 +894,7 @@ async function chooseNetJournal(onChange) {
                     if (uuid)
                         void save(uuid).catch(failed);
                 } },
-            reset: { icon: '<i class="fas fa-rotate-left"></i>', label: "Default", callback: () => void save(NETRUNNING_PAGE).catch(failed) },
+            unlink: { icon: '<i class="fas fa-link-slash"></i>', label: "Unlink", callback: () => void save("").catch(failed) },
             cancel: { icon: '<i class="fas fa-times"></i>', label: "Cancel" },
         },
         default: "link",
@@ -1033,7 +1053,7 @@ class NetView extends Application {
         const report = (error) => ui.notifications.error(String(error?.message ?? error));
         footer.querySelectorAll("[data-net-step]").forEach(b => b.addEventListener("click", () => void this.stepOrder(Number(b.dataset.netStep)).catch(report)));
         const rules = footer.querySelector("[data-net-rules]");
-        rules?.addEventListener("click", () => void openNetrunningPage().catch(report));
+        rules?.addEventListener("click", () => void openNetrunningPage(() => { rules.title = netRulesTitle(); }).catch(report));
         rules?.addEventListener("contextmenu", event => {
             event.preventDefault();
             if (!game.user.isGM)
@@ -2316,9 +2336,23 @@ export function registerAccessPoints() {
     });
     for (const hook of ["createChatMessage", "updateChatMessage"])
         Hooks.on(hook, (message) => { void syncStealth(message).catch(error => console.error(MODULE, "Going Quiet", error)); });
-    // GM-Edit: the journal of the "Netrunning" button in the NET view (right-click on it to change; empty = default page)
+    // the journal of the "Netrunning" button in the NET view (right-click on it to change; empty = none linked)
     game.settings.register(MODULE, "netRulesJournal", {
         scope: "world", config: false, type: String, default: "",
+    });
+    // v1.10.6: a world that relied on the old default page gets it linked once
+    game.settings.register(MODULE, "netRulesJournalChecked", { scope: "world", config: false, type: Boolean, default: false });
+    Hooks.once("ready", async () => {
+        if (!game.user?.isGM || game.users?.activeGM?.id !== game.user.id || game.settings.get(MODULE, "netRulesJournalChecked"))
+            return;
+        try {
+            if (!netJournalUuid() && journalDoc(LEGACY_PAGE))
+                await game.settings.set(MODULE, "netRulesJournal", LEGACY_PAGE);
+            await game.settings.set(MODULE, "netRulesJournalChecked", true);
+        }
+        catch (error) {
+            console.error(MODULE, "Netrunning journal", error);
+        }
     });
     game.settings.register(MODULE, "netAutoLyingInWait", {
         name: "NET: Black ICE lies in wait automatically",

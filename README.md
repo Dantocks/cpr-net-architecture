@@ -1,4 +1,4 @@
-# NET Architecture (Cyberpunk RED) v1.10.5
+# NET Architecture (Cyberpunk RED) v1.10.6
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V12** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai.
@@ -56,7 +56,7 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module.json
 ```
-**Manual:** download `cpr-net-architecture_v1.10.5.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual:** download `cpr-net-architecture_v1.10.6.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v1.10.6: "Netrunning" button – no journal linked by default (the old default page only existed in one world); a world that
+ *   used it gets it linked once. Without a link the GM's click opens the chooser, players get a hint; "Default" became "Unlink".
  * v1.10.5: NET window – NET Actions counter: reset button (back to 0); option "NET Actions counter GM only" (default on: players' buttons greyed out).
  * v1.10.4: fix – Programs dropdown: rezzed (indented) rows stay inside the menu, REZ always shown as current/max.
  * v1.10.3: Programs dropdown – short line: only REZ ("REZ 4/7" when damaged) and "used" / "destroyed"; DEF in the hover text.
