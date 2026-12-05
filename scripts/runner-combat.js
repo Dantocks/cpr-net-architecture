@@ -7,7 +7,7 @@
 // Every effect is applied only by the GM, with a button on the card – and can be undone there or in the Jack Out
 // summary. Programs are never deleted or uninstalled, at most derezzed.
 import { canSpendNetActions, spendNetActions, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus, primaryGM } from "./support.js";
-import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, onFireMildId, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE } from "./net-actions.js";
+import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, onFireMildId, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE, destroyLock } from "./net-actions.js";
 const MODULE = "cpr-net-architecture";
 const CARD_FLAG = "netCard";
 const TICK_FLAG = "burnTick";
@@ -96,7 +96,8 @@ export async function startRunnerAttack(runner, target, id, programId, floorLabe
     const own = id === "zap" || id === "pzap" ? undefined : programOf(runner.actor, id);
     const flak = !!own && !!rezzed(target.actor, FLAK);
     const atk = flak ? 0 : def.atk;
-    const roll = await runnerRoll(runner, { id: "zap", label: def.program ? `${def.label} → ${program.name}` : def.label, ability: "zap", hint: def.effect ?? "" }, atk ? [{ value: atk, source: `${own?.name ?? def.label} ATK` }] : []);
+    const label = def.program ? `${def.label} → ${program.name}` : def.label;
+    const roll = await runnerRoll(runner, { id: "zap", label, title: label, ability: "zap", hint: def.effect ?? "" }, atk ? [{ value: atk, source: `${own?.name ?? def.label} ATK` }] : []);
     if (!roll || !Number.isFinite(roll.total))
         return;
     const s = { type: "rvr", action: id, scene: runner.parent.id, floor: floorLabel, runner: side(runner), target: side(target), runnerRoll: roll, state: "waiting",
@@ -125,7 +126,7 @@ function appliedLines(s) {
     else if (a && !a.amount && a.armor)
         line("fa-shield-halved", `${esc(a.armor)} <strong>absorbs the brain damage</strong> <span>(−4)</span>`);
     else if (a)
-        line("fa-brain", `${esc(a.name)}: <strong>−${a.amount} HP</strong> <span>(${a.before} → ${a.after}${a.armor ? `, ${esc(a.armor)} −4` : ""}, direct to the brain – armor ignored)</span>`);
+        line("fa-brain", `${esc(a.name)}: <strong>−${a.amount} HP</strong> <span>(${a.before} → ${a.after}${a.armor ? `, ${esc(a.armor)} −4` : ""}, direct to the brain – body armor (SP) ignored)</span>`);
     if (s.prog)
         line("fa-microchip", `${esc(s.prog.name)}: <strong>−${s.prog.amount} REZ</strong> <span>(${s.prog.before} → ${s.prog.after})</span>${s.prog.derezzed ? " – <strong>derezzed</strong>" : ""}`);
     if (s.vrizz)
@@ -208,6 +209,9 @@ export async function applyRvrPatch(message, s, patch, userId) {
     if (patch.set) {
         if (!gm || s.state !== "resolved")
             return;
+        // v1.10.0: Poison Flatline destroys the program – locked for the rest of the target's run (undo: unlocked)
+        if ("poisonApplied" in patch.set)
+            await destroyLock(game.scenes?.get(s.scene)?.tokens?.get(s.target?.token ?? ""), s.poisonApplied, patch.set.poisonApplied ?? null, "", "Poison Flatline");
         for (const [key, value] of Object.entries(patch.set))
             if (["applied", "prog", "vrizz", "burn", "stats", "poisonApplied", "glue", "krash"].includes(key))
                 s[key] = value ?? null;
@@ -229,12 +233,12 @@ async function undo(s, field, actor) {
         if (v.amount)
             await t.update({ [hpPath]: Number(foundry.utils.getProperty(t, hpPath)) + v.amount });
         if (v.shield?.derezzed)
-            await t.items.get(v.shield.id)?.update({ "system.isRezzed": true });
+            await t.items.get(v.shield.id)?.update({ "system.isRezzed": true }, { cprnetModule: true });
     }
     else if (field === "prog") {
         const p = t.items.get(v.id);
         if (p)
-            await p.update({ [v.rezPath]: v.before, "system.isRezzed": v.wasRezzed });
+            await p.update({ [v.rezPath]: v.before, "system.isRezzed": v.wasRezzed }, { cprnetModule: true });
     }
     else if (field === "vrizz") {
         const token = sceneToken(s, "target");
@@ -255,7 +259,7 @@ async function undo(s, field, actor) {
         await t.update(changes);
     }
     else if (field === "poisonApplied") {
-        await t.items.get(v.id)?.update({ "system.isRezzed": v.wasRezzed });
+        await t.items.get(v.id)?.update({ "system.isRezzed": v.wasRezzed }, { cprnetModule: true });
     }
     else if (field === "glue") {
         const token = sceneToken(s, "target");
@@ -321,7 +325,7 @@ function controls(message, root, s) {
                         throw Error(`${t.name} has no HP value.`);
                     await t.update({ [hpPath]: before - total });
                     await set({ applied: { name: s.target.name, amount: total, before, after: before - total, armor: d.armor?.name } });
-                }, "Direct damage to the Netrunner's HP – armor is ignored");
+                }, "Direct damage to the Netrunner's HP – body armor (SP) is ignored");
             }
         }
     }
@@ -647,7 +651,7 @@ async function unsafeUndo(message, s, i, field) {
     else if (field === "progApplied") {
         const p = actor.items.get(v.id);
         if (p)
-            await p.update(v.kind === "derez" ? { "system.isRezzed": v.wasRezzed } : { [v.rezPath]: v.before, "system.isRezzed": v.wasRezzed });
+            await p.update(v.kind === "derez" ? { "system.isRezzed": v.wasRezzed } : { [v.rezPath]: v.before, "system.isRezzed": v.wasRezzed }, { cprnetModule: true });
     }
     else if (field === "skunk") {
         if (actor.effects?.get(v.effectId))

@@ -9,7 +9,7 @@
 // Black ICE / Demons (GM, right-click the Netrunner): ATK (exchange – the Netrunner evades with Speed or not),
 // SPD (lying in wait – the Netrunner rolls Speed) and PER (the Netrunner rolls Slide).
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { primaryGM, canSpendNetActions, spendNetActions, ACTIONS_FLAG, combatOf, countsNow } from "./support.js";
+import { primaryGM, canSpendNetActions, spendNetActions, ACTIONS_FLAG, combatOf, countsNow, setProgramLock } from "./support.js";
 import { applyRvrPatch, decorateRvr, decorateTick, rvrSummaryEntries, rvrUndo, burnTick, TICK_FLAG, applyUnsafePatch, decorateUnsafe, unsafeSummaryRows } from "./runner-combat.js";
 import { diceJSON, nativeCard, nativeDiceHandlerURL, rollHidden, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus } from "./support.js";
 const MODULE = "cpr-net-architecture";
@@ -31,11 +31,23 @@ catch {
 } };
 /** world setting: Going Quiet checks – the GM's rolls and the Watchers' names are kept from the players */
 export const quietHidden = () => { try {
-    return goingQuiet() && game.settings?.get(MODULE, "netQuietHidden") !== false;
+    return goingQuiet() && quietMode() !== "off";
 }
 catch {
     return false;
 } };
+/** v1.9.0: "names" (names & rolls hidden) · "number" (also how many Watchers) · "off" */
+export function quietMode() {
+    try {
+        const mode = String(game.settings?.get(MODULE, "netQuietHiddenMode") ?? "names");
+        return ["names", "number", "off"].includes(mode) ? mode : "names";
+    }
+    catch {
+        return "names";
+    }
+}
+/** Going Quiet: the players do not learn how many Watchers there are */
+export const hideCount = () => goingQuiet() && quietMode() === "number";
 /** a Going Quiet card whose GM side is hidden from the players */
 const hiddenCard = (s) => !!s && quietHidden() && (s.action === "quietjack" || s.action === "stealth" || (s.type === "ice-vs-runner" && s.action === "int"));
 /** world setting: Going Quiet cards (Quiet Jack In, Evade Detection, a Watcher's search) only for the GM and the owners
@@ -293,6 +305,9 @@ export async function runnerRoll(runner, action, extra = []) {
         let roll = deck.createRoll(m.rolls.rollTypes.INTERFACEABILITY, actor, { interfaceAbility: key, cyberdeck: deck, netRoleItem: netRole });
         if (!roll)
             return;
+        // v1.9.0: Netrunner vs Netrunner uses the system's Zap roll – its dialog and card show the program's name instead
+        if (action.title)
+            roll.rollTitle = action.title;
         // Netrunner vs Netrunner: the ATK of the attacking program
         if (extra.length)
             roll.addMod(extra);
@@ -566,16 +581,17 @@ function multiBody(s) {
         const all = rows.map(r => esc(r.ice.name)).join(", ");
         if (!secret.length)
             return all;
-        const neutral = [...open, `${secret.length} Watcher${secret.length > 1 ? "s" : ""}`].join(", ");
+        // v1.9.0: with "number hidden" only "the Watchers"
+        const neutral = [...open, s.blind ? "the Watchers" : `${secret.length} Watcher${secret.length > 1 ? "s" : ""}`].join(", ");
         return gmOnly(all, "span") + playerOnly(neutral, "span");
     };
     if (s.action === "ambush")
         return ambushBody(s);
     let html = s.runnerRoll ? section("attack", action.label, s.runnerRoll.html, "cprnet-net-same-title cprnet-attack-result")
         // Quiet Jack In without any Watcher: nothing to roll
-        : quiet && !s.rows.length ? section("pending", action.label, `<p class="cprnet-pending-status">No Watcher in the architecture – no check needed.</p>`)
+        : quiet && !s.rows.length && !s.blind ? section("pending", action.label, `<p class="cprnet-pending-status">No Watcher in the architecture – no check needed.</p>`)
             // Going Quiet cards are posted before the Netrunner has rolled
-            : section("pending", action.label, `<p class="cprnet-pending-status">${quiet ? "Jacking In quietly" : "Stealthed"}: waiting for ${esc(s.runner.name)}'s ${quiet ? "Interface" : "Interface + Cloak"} check${s.rows.length ? ` vs ${opponents(s.rows)}` : ""}</p><div class="cprnet-net-controls cprnet-defense-controls" data-net-runner-roll></div>`);
+            : section("pending", action.label, `<p class="cprnet-pending-status">${quiet ? "Jacking In quietly" : "Stealthed"}: waiting for ${esc(s.runner.name)}'s ${quiet ? "Interface" : "Interface + Cloak"} check${s.rows.length ? ` vs ${opponents(s.rows)}` : s.blind ? " vs the Watchers" : ""}</p><div class="cprnet-net-controls cprnet-defense-controls" data-net-runner-roll></div>`);
     s.rows.forEach((row, i) => {
         if (row.follows) {
             html += section("result", "Result", `<p class="cprnet-combat-outcome"><i class="fas fa-network-wired cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(row.ice.name)} <span class="cprnet-miss">follows</span> ${esc(s.runner.name)}</strong></p>`, "cprnet-net-row");
@@ -607,13 +623,16 @@ function multiBody(s) {
     const open = s.rows.filter(r => !r.roll && !r.follows);
     if (open.length && s.runnerRoll)
         html += section("pending", "Opposition", `<p class="cprnet-pending-status">Waiting for the GM: ${hidden && (quiet || stealth)
-            ? gmOnly(open.map(r => `${esc(r.ice.name)} ${statLabel(rowStat(s, r), sideActor(s, r.ice))}`).join(", "), "span") + playerOnly(`${open.length} hidden check${open.length > 1 ? "s" : ""}`, "span")
+            ? gmOnly(open.map(r => `${esc(r.ice.name)} ${statLabel(rowStat(s, r), sideActor(s, r.ice))}`).join(", "), "span") + playerOnly(s.blind ? "hidden checks" : `${open.length} hidden check${open.length > 1 ? "s" : ""}`, "span")
             : open.map(r => `${esc(r.ice.name)} ${statLabel(rowStat(s, r), sideActor(s, r.ice))}`).join(", ")}</p><div class="cprnet-net-controls cprnet-defense-controls"></div>`);
+    // v1.9.0, number hidden and no Watcher at all: the GM confirms – the players must not learn that nobody is there
+    else if (s.blind && !s.rows.length && !s.confirmed && s.runnerRoll)
+        html += section("pending", "Opposition", `<p class="cprnet-pending-status">Waiting for the GM: ${gmOnly("no Watcher in the architecture – confirm", "span")}${playerOnly("hidden checks", "span")}</p><div class="cprnet-net-controls cprnet-defense-controls"></div>`);
     else if (!open.length && (quiet || stealth)) {
         // Going Quiet: what it means for the stealth
         const free = s.rows.every(r => r.outcome === "runner");
         // highlighted: only the key word; what it means for the stealth goes on its own line below
-        const [lead, word, sub] = quiet ? (free ? (s.rows.length ? ["enters", "undetected", "Stealth established"] : ["meets", "no Watcher", "Stealth established"]) : ["is", "detected", "No stealth"])
+        const [lead, word, sub] = quiet ? (free ? (s.rows.length || s.blind ? ["enters", "undetected", "Stealth established"] : ["meets", "no Watcher", "Stealth established"]) : ["is", "detected", "No stealth"])
             : free ? ["stays", "hidden", "Stealth maintained"] : ["is", "detected", "Stealth broken"];
         html += section("result", "Stealth", `<p class="cprnet-combat-outcome"><i class="fas fa-user-secret cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(s.runner.name)} ${lead} <span class="${free ? "cprnet-hit" : "cprnet-miss"}">${esc(word)}</span><br><span class="cprnet-net-stealth-sub">${esc(sub)}</span></strong></p>`
             + (quiet && !free ? `<small class="cprnet-net-note">Jack Out and Jack In quietly again to try to establish stealth.</small>` : ""), "cprnet-net-stealth-result");
@@ -694,7 +713,10 @@ function resolve(s) {
             for (const r of s.rows)
                 if (r.roll && !r.outcome && !r.follows)
                     r.outcome = s.runnerRoll.total > r.roll.total ? "runner" : "ice";
-        if ((s.runnerRoll || !s.rows.length) && s.rows.every(r => r.roll || r.follows))
+        // v1.9.0: number hidden and no Watcher – the Netrunner rolls anyway and the GM confirms
+        if (s.blind && !s.rows.length)
+            s.state = s.runnerRoll && s.confirmed ? "resolved" : "waiting";
+        else if ((s.runnerRoll || !s.rows.length) && s.rows.every(r => r.roll || r.follows))
             s.state = "resolved";
         return;
     }
@@ -810,7 +832,7 @@ export function installedPrograms(actor, rezzedOnly = false) {
 export async function derezAll(actor) {
     const list = Array.from(actor?.items ?? []).filter(i => String(i.type) === "program" && i.system?.isRezzed);
     if (list.length)
-        await actor.updateEmbeddedDocuments("Item", list.map(p => ({ _id: p.id, "system.isRezzed": false })), { cprnetModule: true });
+        await actor.updateEmbeddedDocuments("Item", list.map(p => ({ _id: p.id, "system.isRezzed": false })), { cprnetModule: true, cprnetJackIn: true });
     return list.length;
 }
 export const progRezPath = (program) => typeof program?.system?.rez === "object" && program.system.rez !== null ? "system.rez.value" : "system.rez";
@@ -958,12 +980,23 @@ async function undoEffect(message, ref, runnerActor) {
     else if (ref.field === "prog" && target.progApplied) {
         const p = target.progApplied, program = actor?.items?.get(p.id);
         if (program)
-            await program.update({ ...(p.kind === "rez" && p.rezPath ? { [p.rezPath]: p.before } : {}), "system.isRezzed": p.wasRezzed });
+            await program.update({ ...(p.kind === "rez" && p.rezPath ? { [p.rezPath]: p.before } : {}), "system.isRezzed": p.wasRezzed }, { cprnetModule: true });
         await send(message, ref.row === undefined ? { progApplied: null } : { rowProgApplied: { index: ref.row, progApplied: null } });
     }
 }
 /** what an applied effect is, in one line (Jack Out summary) */
 /** programs the rules destroy – this module only derezzes them (Asp; Dragon / Killer / Sabertooth below 1 REZ; Poison Flatline) */
+/** v1.10.0: a program destroyed by the rules is locked for the rest of the run (undo: unlocked again) */
+export async function destroyLock(token, before, after, iceName = "", reason) {
+    if (!token || !game.user?.isGM)
+        return;
+    const lockOf = (a) => a && (reason ? !!a.id : destroyedByRules(a, iceName)) ? a.id : undefined;
+    const was = lockOf(before), now = lockOf(after);
+    if (was && was !== now)
+        await setProgramLock(token, was, null).catch(() => { });
+    if (now)
+        await setProgramLock(token, now, `destroyed (${reason ?? iceName ?? "Black ICE"})`).catch(() => { });
+}
 export const DESTROYED_NOTE = " – by the rules DESTROYED: delete it from the Cyberdeck and buy it again";
 export function destroyedByRules(progApplied, iceName = "") {
     if (!progApplied)
@@ -1174,10 +1207,17 @@ export function appliedHTML(a, zap) {
         return "";
     if (a.kind === "stats")
         return `<p class="cprnet-net-applied"><i class="fas fa-brain"></i> ${esc(a.name)}: <strong>${(a.stats ?? []).map(x => `${esc(x.stat.toUpperCase())} ${x.before} → ${x.after}`).join(" · ")}</strong> <span>(for the next hour, minimum 1)</span></p>`;
-    return `<p class="cprnet-net-applied"><i class="fas ${zap ? "fa-bolt" : "fa-brain"}"></i> ${esc(a.name)}: <strong>−${a.amount} ${zap ? "REZ" : "HP"}</strong> <span>(${a.before} → ${a.after}${zap ? "" : ", direct to the brain – armor ignored"})</span></p>`;
+    // v1.10.0: the Armor program lowers all brain damage by 4
+    if (!zap && a.armor && !a.amount)
+        return `<p class="cprnet-net-applied"><i class="fas fa-shield-halved"></i> ${esc(a.armor)} <strong>absorbs the brain damage</strong> <span>(−4)</span></p>`;
+    return `<p class="cprnet-net-applied"><i class="fas ${zap ? "fa-bolt" : "fa-brain"}"></i> ${esc(a.name)}: <strong>−${a.amount} ${zap ? "REZ" : "HP"}</strong> <span>(${a.before} → ${a.after}${zap ? "" : `${a.armor ? `, ${esc(a.armor)} −4` : ""}, direct to the brain – body armor (SP) ignored`})</span></p>`;
 }
 export const burnHTML = (b) => b ? `<p class="cprnet-net-applied"><i class="fas fa-fire"></i> ${esc(b.name)}: <strong>On Fire (Mild)</strong>${b.ticks ? ` <span>(burned ${b.ticks}× · −${2 * b.ticks} HP)</span>` : ""}</p>` : "";
 /** GM buttons under a damage roll: Apply / Undo, by Black ICE (Liche, Scorpion: stats; Hellhound: + On Fire) */
+/** the rezzed Armor program of a Netrunner (Defender: −4 to all brain damage) */
+export function armorOf(actor) {
+    return Array.from(actor?.items ?? []).find(i => String(i.type) === "program" && i.system?.isRezzed && /\barmou?r\b/i.test(String(i.name)));
+}
 export function applyButtons(slot, o) {
     const actor = o.runner?.actor;
     if (!actor)
@@ -1211,19 +1251,25 @@ export function applyButtons(slot, o) {
             }, true, `Give ${label} back`, { kind: "reset" }));
         return;
     }
-    // brain damage (HP) – Hellhound too
-    if (!o.applied)
-        slot.append(button(`Apply ${o.total} to ${o.runner.name}'s brain`, "fa-brain", async () => {
+    // brain damage (HP) – Hellhound too; v1.10.0: a rezzed Armor program lowers it by 4 (CP:R p. 202: all brain damage)
+    if (!o.applied) {
+        const armor = armorOf(actor);
+        const total = Math.max(0, o.total - (armor ? 4 : 0));
+        const label = !armor ? `Apply ${o.total} to ${o.runner.name}'s brain` : total ? `Apply ${total} to ${o.runner.name}'s brain (${armor.name} −4)` : `${armor.name} absorbs the brain damage`;
+        slot.append(button(label, armor && !total ? "fa-shield-halved" : "fa-brain", async () => {
             const before = Number(foundry.utils.getProperty(actor, "system.derivedStats.hp.value"));
             if (!Number.isFinite(before))
                 throw Error(`${actor.name} has no HP value.`);
-            await actor.update({ "system.derivedStats.hp.value": before - o.total });
-            await o.hp({ name: o.runner.name, amount: o.total, before, after: before - o.total, kind: "hp" });
-        }, true, "Direct damage to the Netrunner's HP – armor is ignored", { className: "cprnet-apply-damage" }));
+            if (total)
+                await actor.update({ "system.derivedStats.hp.value": before - total });
+            await o.hp({ name: o.runner.name, amount: total, before, after: before - total, kind: "hp", armor: armor?.name });
+        }, true, `Direct damage to the Netrunner's HP – body armor (SP) is ignored${armor ? `; ${armor.name} (rezzed) lowers it by 4` : ""}`, { className: "cprnet-apply-damage" }));
+    }
     else
         slot.append(button("Undo", "fa-rotate-left", async () => {
             const now = Number(foundry.utils.getProperty(actor, "system.derivedStats.hp.value"));
-            await actor.update({ "system.derivedStats.hp.value": now + o.applied.amount });
+            if (o.applied.amount)
+                await actor.update({ "system.derivedStats.hp.value": now + o.applied.amount });
             await o.hp(null);
         }, true, "Give the HP back", { kind: "reset" }));
     if (o.special === "hellhound") {
@@ -1280,6 +1326,8 @@ async function applyPatch(message, patch, userId) {
             s.effect = iceEffect(iceToken?.actor) || undefined;
         }
     }
+    if (patch.confirmEmpty && user?.isGM)
+        s.confirmed = true;
     if (patch.rowRoll && user?.isGM && (s.runnerRoll || s.action === "ambush") && s.rows?.[patch.rowRoll.index] && !s.rows[patch.rowRoll.index].roll) {
         const row = s.rows[patch.rowRoll.index];
         row.roll = patch.rowRoll.roll;
@@ -1308,10 +1356,14 @@ async function applyPatch(message, patch, userId) {
     if ("progApplied" in patch) {
         if (!user?.isGM)
             return;
+        await destroyLock(game.scenes?.get(s.scene)?.tokens?.get(s.runner?.token ?? ""), s.progApplied, patch.progApplied ?? null, s.ice?.name);
         s.progApplied = patch.progApplied ?? null;
     }
-    if (patch.rowProgApplied && user?.isGM && s.rows?.[patch.rowProgApplied.index])
-        s.rows[patch.rowProgApplied.index].progApplied = patch.rowProgApplied.progApplied;
+    if (patch.rowProgApplied && user?.isGM && s.rows?.[patch.rowProgApplied.index]) {
+        const row = s.rows[patch.rowProgApplied.index];
+        await destroyLock(game.scenes?.get(s.scene)?.tokens?.get(s.runner?.token ?? ""), row.progApplied, patch.rowProgApplied.progApplied ?? null, row.ice?.name);
+        row.progApplied = patch.rowProgApplied.progApplied;
+    }
     if ("skunk" in patch) {
         if (!user?.isGM)
             return;
@@ -1430,7 +1482,7 @@ async function refundCancelled(s) {
  *  Watchers met on a floor) – posted right away, the Netrunner's player rolls on the card, then the GM rolls each row */
 export async function postStealthCard(action, runner, floor, opponents) {
     const s = { type: "runner-vs-ice", action, scene: runner.parent.id, floor: floor.label, tile: floor.tile?.id, runner: side(runner),
-        rows: opponents.map(t => ({ ice: side(t) })), state: "waiting", owners: ownerIds(runner.actor) };
+        rows: opponents.map(t => ({ ice: side(t) })), state: "waiting", owners: ownerIds(runner.actor), blind: hideCount() || undefined };
     resolve(s); // Quiet Jack In without any Watcher: established right away
     await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: runner.actor, token: runner }), content: cardHTML(s), flags: { [MODULE]: { [CARD_FLAG]: s } } });
 }
@@ -1564,6 +1616,8 @@ function decorate(message, root) {
                 controls.append(button("Cancel", "fa-xmark", () => send(message, { cancel: true }), true, "", { className: "cprnet-cancel-exchange", kind: "cancel" }));
         }
         else if (s.state === "waiting" && isMulti(s) && gm) {
+            if (s.blind && !s.rows.length && !s.confirmed)
+                controls.append(button("Confirm – no Watcher", "fa-check", () => send(message, { confirmEmpty: true }), true, "Number of Watchers hidden: there is no Watcher – the Quiet Jack In succeeds"));
             const scene = game.scenes?.get(s.scene);
             s.rows.forEach((row, index) => {
                 if (row.roll || row.follows)
@@ -1638,7 +1692,7 @@ function decorate(message, root) {
                 const before = Number(foundry.utils.getProperty(victim.actor, target)), after = rezAttack(s.action) ? Math.max(0, before - s.damage.total) : before - s.damage.total;
                 await victim.actor.update({ [target]: after });
                 await send(message, { applied: { name: victim.name, amount: before - after, before, after } });
-            }, true, rezAttack(s.action) ? "Subtract the damage from the Black ICE's REZ" : "Direct damage to the Netrunner's HP – armor is ignored", { className: "cprnet-apply-damage" }));
+            }, true, rezAttack(s.action) ? "Subtract the damage from the Black ICE's REZ" : "Direct damage to the Netrunner's HP – body armor (SP) is ignored", { className: "cprnet-apply-damage" }));
         else
             applySlot.append(button("Undo", "fa-rotate-left", async () => {
                 if (!target)

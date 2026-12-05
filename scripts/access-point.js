@@ -20,6 +20,13 @@ function netActionsHTML(doc) {
     const n = netActionsOf(doc), max = netActionsLimit(doc), penalty = Number(netActionsPenaltyOf(doc).active ?? 0) || 0;
     return `<b>${n}</b>${max ? `<small>/${max}</small>` : ""}${penalty ? `<small class="cprnet-netactions-penalty" title="Vrizzbolt: −${penalty} this turn"> (Vrizzbolt)</small>` : ""}`;
 }
+/** v1.10.5: option – only the GM changes the NET Actions counter by hand */
+const actionsGmOnly = () => { try {
+    return game.settings.get(MODULE, "netActionsGmOnly") !== false;
+}
+catch {
+    return true;
+} };
 export const accessPointData = (doc) => {
     const data = flagOf(doc, AP_FLAG);
     return data?.scene ? data : undefined;
@@ -924,7 +931,7 @@ class NetView extends Application {
     }
     static get defaultOptions() {
         // players have no GM button row: the window is that much lower, the map keeps the same size as the GM's
-        return foundry.utils.mergeObject(super.defaultOptions, { classes: ["cprnet-netview"], width: 900, height: game.user?.isGM ? 360 : 360 - GM_ROW, resizable: true, popOut: true, minimizable: true });
+        return foundry.utils.mergeObject(super.defaultOptions, { classes: ["cprnet-netview"], width: 960, height: game.user?.isGM ? 360 : 360 - GM_ROW, resizable: true, popOut: true, minimizable: true });
     }
     get id() { return this.tokenId ? `cprnet-netview-${this.tokenId}` : `cprnet-netview-view-${this.data.scene}`; }
     get title() { return `NET — ${this.scene?.name ?? "?"}`; }
@@ -989,19 +996,24 @@ class NetView extends Application {
         const hint = ["Click a token: make it active (Tab: next)", "click a floor or use the arrow keys: move the active Netrunner", "right-click a token: actions", gm ? "right-click a floor: floor settings" : "", "double-click: sheet", "wheel: zoom · drag: pan"].filter(Boolean).join("\n");
         const max = runner ? netActionsLimit(runner) : 0;
         const off = runner ? "" : " disabled";
+        // v1.10.5: option "NET Actions counter: GM only" – the players' buttons are greyed out
+        const actLocked = !gm && actionsGmOnly(), actOff = off || (actLocked ? " disabled" : "");
+        const actTip = (t) => actLocked ? "Only the GM can change the NET Actions counter" : t;
         const canJackOut = !!runner && isRunnerToken(runner) && (gm || runner.isOwner);
+        const glued = !!runner && !!glueOf(runner);
         return `<div class="cprnet-netview-row">
         <span class="cprnet-netview-active${active ? "" : " is-none"}" title="${active ? `Active: ${esc(active.name)} – left-click another token (or Tab) to switch` : "No active token – left-click a token (or press Tab)"}">${active ? `<img src="${esc(tokenImg(active))}" alt="">` : `<i class="fas fa-hand-pointer"></i>`}<span><small>Active</small>${active ? esc(active.name) : "–"}</span></span>
         <button type="button" data-net-step="-1" title="Previous floor"${off}><i class="fas fa-chevron-left"></i></button>
         <button type="button" data-net-step="1" title="Next floor"${off}><i class="fas fa-chevron-right"></i></button>
         <span class="cprnet-netview-actions${max && netActionsOf(runner) > max ? " is-over" : ""}${runner ? "" : " is-off"}" title="${runner ? `${esc(runner.name)}: NET Actions used this round (Interface 1–3: 2 · 4–6: 3 · 7–9: 4 · 10: 5) – back to 0 at every new round` : "NET Actions – make a Netrunner active"}">
-          NET Actions <button type="button" data-net-act="-1" title="One less"${off}><i class="fas fa-caret-down"></i></button><span data-net-act-value>${runner ? netActionsHTML(runner) : "–"}</span><button type="button" data-net-act="1" title="One more"${off}><i class="fas fa-caret-up"></i></button></span>
+          NET Actions <button type="button" data-net-act="-1" title="${actTip("One less")}"${actOff}><i class="fas fa-caret-down"></i></button><span data-net-act-value>${runner ? netActionsHTML(runner) : "–"}</span><button type="button" data-net-act="1" title="${actTip("One more")}"${actOff}><i class="fas fa-caret-up"></i></button><button type="button" data-net-act="reset" title="${actTip("Reset to 0")}"${actOff}><i class="fas fa-rotate-left"></i></button></span>
         <span class="cprnet-netview-status"><span class="cprnet-netview-stealth" data-net-stealth hidden></span><span class="cprnet-netview-nostatus" data-net-nostatus>no status</span></span>
         <span class="cprnet-netview-spacer"></span>
         <button type="button" class="cprnet-netview-icon" data-net-help title="${esc(hint)}" aria-label="Controls"><i class="fas fa-question"></i></button>
         <button type="button" class="cprnet-netview-icon" data-net-rules title="${esc(netRulesTitle())}" aria-label="Netrunning rules"><i class="fas fa-book-open"></i></button>
         <button type="button" class="cprnet-netview-icon" data-net-fit title="Overview: fit the whole architecture" aria-label="Overview"><i class="fas fa-expand"></i></button>
-        <button type="button" class="cprnet-netview-jackout" data-net-jackout title="${canJackOut ? `${esc(runner.name)}: Jack Out` : "Jack Out – make your Netrunner active"}"${canJackOut ? "" : " disabled"}><i class="fas fa-plug-circle-xmark"></i> Jack Out</button>
+        <label class="cprnet-netview-unsafe" title="Unsafe: Jack Out unplugs without a NET Action – every rezzed Black ICE the Netrunner met hits it"><input type="checkbox" data-net-unsafe${this.unsafeOut ? " checked" : ""}${canJackOut ? "" : " disabled"}> Unsafe</label>
+        <button type="button" class="cprnet-netview-jackout" data-net-jackout data-can="${canJackOut ? 1 : 0}" data-glued="${glued && !gm ? 1 : 0}" data-name="${esc(runner?.name ?? "")}"><i class="fas fa-plug-circle-xmark"></i> Jack Out</button>
         </div>
         ${gm ? `<div class="cprnet-netview-row is-gm"><span class="cprnet-netview-gmlabel">GM</span>
         <button type="button" class="cprnet-netview-gm" data-net-show title="Open this NET architecture window for all players"><i class="fas fa-users"></i> Show to Players</button>
@@ -1030,13 +1042,30 @@ class NetView extends Application {
         });
         footer.querySelector("[data-net-help]")?.addEventListener("click", (event) => ui.notifications.info(event.currentTarget.title.replace(/\n/g, " · ")));
         footer.querySelector("[data-net-fit]")?.addEventListener("click", () => { this.userZoomed = false; this.view = undefined; this.draw(); });
-        footer.querySelector("[data-net-jackout]")?.addEventListener("click", () => { const r = this.activeRunner(); if (r && isRunnerToken(r))
-            void this.jackOut(r); });
+        // v1.9.1: "Unsafe" checkbox next to Jack Out – ticked, Jack Out is an Unsafe Jack Out
+        const jackButton = footer.querySelector("[data-net-jackout]"), unsafeBox = footer.querySelector("[data-net-unsafe]");
+        const syncJack = () => {
+            if (!jackButton)
+                return;
+            const unsafe = !!unsafeBox?.checked, can = jackButton.dataset.can === "1", glued = jackButton.dataset.glued === "1", name = jackButton.dataset.name;
+            jackButton.classList.toggle("is-unsafe", unsafe);
+            jackButton.disabled = !can || (glued && !unsafe);
+            jackButton.title = !can ? "Jack Out – make your Netrunner active"
+                : unsafe ? `${name}: Unsafe Jack Out – no NET Action; every rezzed Black ICE met hits the Netrunner`
+                    : glued ? `${name} is held by Superglue – no safe Jack Out (tick "Unsafe")` : `${name}: Jack Out safely (1 NET Action)`;
+        };
+        unsafeBox?.addEventListener("change", () => { this.unsafeOut = unsafeBox.checked; syncJack(); });
+        syncJack();
+        jackButton?.addEventListener("click", () => { const r = this.activeRunner(); if (r && isRunnerToken(r))
+            void this.jackOut(r, !!unsafeBox?.checked); });
         footer.querySelectorAll("[data-net-act]").forEach(button => button.addEventListener("click", () => {
             const token = this.activeRunner();
             if (!token)
                 return;
-            const next = Math.max(0, netActionsOf(token) + Number(button.dataset.netAct));
+            if (!game.user?.isGM && actionsGmOnly())
+                return void ui.notifications.warn("Only the GM can change the NET Actions counter.");
+            // v1.10.5: "reset" = back to 0
+            const next = button.dataset.netAct === "reset" ? 0 : Math.max(0, netActionsOf(token) + Number(button.dataset.netAct));
             void token.update({ [`flags.${MODULE}.${ACTIONS_FLAG}`]: next }).catch(report);
         }));
         // Reset Net Arch: positions first (the ICE is back above its own floor), then hide all but the first floor
@@ -1482,7 +1511,11 @@ class NetView extends Application {
         const html = (item, i) => item.separator ? `<hr>`
             : item.dropdown ? `<div class="cprnet-netview-menu-dropdown${item.open ? " is-open" : ""}"><button type="button" class="cprnet-netview-menu-dropdown-toggle" data-dropdown title="${esc(item.title ?? "")}"><i class="fas ${item.icon}"></i> <span>${esc(item.label)}</span><i class="fas fa-caret-right cprnet-dropdown-caret"></i></button><div class="cprnet-netview-menu-dropdown-list"${item.open ? "" : " hidden"}>${childIndex.get(i).map(j => html(items[j], j)).join("")}</div></div>`
             // a program: the switch rezzes / derezzes, the name opens the item
-            : item.openItem ? `<button type="button" data-item="${i}" class="cprnet-program-row${item.active ? " active" : ""}${item.disabled ? " is-disabled" : ""}"${item.disabled ? " aria-disabled=\"true\"" : ""} title="${esc(item.title ?? "")}"><i class="fas ${item.icon}"></i><span data-open="${i}" class="cprnet-program-name" role="link" tabindex="0" title="Open ${esc(item.label)}">${esc(item.label)}</span>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</button>`
+            : item.program ? `<button type="button" data-item="${i}" class="cprnet-program-row${item.active ? " active" : ""}${item.disabled ? " is-disabled" : ""}"${item.disabled ? " aria-disabled=\"true\"" : ""} title="${esc(item.title ?? "")}">`
+                // v1.10.1: the program's icon (rezzed: indented, see CSS), a padlock on it when locked; the name is no link any more
+                // v1.10.2: a click on the icon opens the item (the row still rezzes / derezzes)
+                + `<span class="cprnet-program-icon" data-open="${i}" role="link" tabindex="0" title="Open ${esc(item.label)}">${item.img ? `<img src="${esc(item.img)}" alt="">` : `<i class="fas ${item.icon}"></i>`}${item.locked ? `<i class="fas fa-lock cprnet-program-lock"></i>` : ""}</span>`
+                + `<span class="cprnet-program-name">${esc(item.label)}</span>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</button>`
             : item.section ? `<span class="cprnet-netview-menu-section">${esc(item.label)}</span>`
             : item.text ? `<span class="cprnet-netview-menu-cell" title="${esc(item.title ?? "")}">${esc(item.label)}${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</span>`
                 : `<button type="button" data-item="${i}" class="${item.active ? "active" : ""}${item.disabled ? " is-disabled" : ""}"${item.disabled ? " disabled" : ""} title="${esc(item.title ?? "")}" aria-label="${esc(item.title || item.label)}">${!item.label ? `<i class="fas ${item.icon}"></i>` : item.iconAfter ? `${esc(item.label)} <i class="fas ${item.icon}"></i>` : `<i class="fas ${item.icon}"></i> ${esc(item.label)}`}${item.sub && !item.text ? `<small>${esc(item.sub)}</small>` : ""}</button>`;
@@ -1814,12 +1847,14 @@ class NetView extends Application {
             if (!await Dialog.confirm({ title: "Superglue", content: `<p>${esc(token.name)} is held by Superglue (${glue.rounds} round(s) left) – no safe Jack Out.</p><p>Jack Out anyway?</p>`, defaultYes: false }))
                 return;
         }
-        const keep = fromMenu && !!game.user?.isGM;
+        // v1.9.0: the GM's window never closes on a Jack Out (any kind)
+        const keep = !!game.user?.isGM;
         if (keep)
             this.keepOpen = token.id;
         try {
             await sendRequest("jack-out", this.ap.uuid, { token: token.id, ...(unsafe ? { unsafe: true, reason: "Unsafe Jack Out" } : {}) });
             ui.notifications.info(`${token.name} jacked out of the NET${unsafe ? " (unsafe)" : ""}.`);
+            this.unsafeOut = false;
             if (token.id === this.tokenId && !keep)
                 await this.close();
         }
@@ -2233,6 +2268,12 @@ export function registerAccessPoints() {
         hint: "NET Actions and Sword / Banhammer uses are only counted while the Netrunner (its NET token or its body) is in a started combat. Off: they are always counted and go back to 0 every new round. Blocking when used up happens only in combat either way.",
         scope: "world", config: true, type: Boolean, default: true,
     });
+    game.settings.register(MODULE, "netActionsGmOnly", {
+        name: "NET: NET Actions counter GM only",
+        hint: "Only the GM can change the NET Actions counter in the NET window (one less, one more, reset to 0) – the players see the buttons greyed out. Counting by the NET actions themselves is not affected.",
+        scope: "world", config: true, type: Boolean, default: true, onChange: () => { for (const view of views.values())
+            view.renderFooter(); },
+    });
     game.settings.register(MODULE, "netApRange", {
         name: "NET: Range to the Access Point",
         hint: "How far the Netrunner's body may be from the Access Point. Farther away: no Jack In (the GM may confirm anyway), and when the body leaves the range during a run, the GM gets an \"Out of range\" card with \"Unsafe Jack Out\". Off: the distance plays no role at all.",
@@ -2243,10 +2284,22 @@ export function registerAccessPoints() {
         hint: "Quiet Jack In, Evade Detection and a Watcher's search for a stealthed Netrunner: the chat card (and its dice) is shown only to the GM and the owners of that Netrunner – for every other player it is an enemy Netrunner sneaking around.",
         scope: "world", config: true, type: Boolean, default: true, onChange: () => ui.chat?.render?.(),
     });
-    game.settings.register(MODULE, "netQuietHidden", {
+    // v1.8.x on/off – replaced by the choice below (taken over once)
+    game.settings.register(MODULE, "netQuietHidden", { scope: "world", config: false, type: Boolean, default: true });
+    game.settings.register(MODULE, "netQuietHiddenMode", {
         name: "NET: Going Quiet – GM rolls hidden",
-        hint: "Quiet Jack In, Evade Detection and Watcher searches: the players do not see which Watchers check, nor the GM's rolls (Black ICE PER, Watcher Interface) – no numbers, no 3D dice. They see their own roll and whether they stay undetected.",
-        scope: "world", config: true, type: Boolean, default: true, onChange: () => ui.chat?.render?.(),
+        hint: "Quiet Jack In, Evade Detection and Watcher searches. \"Names & rolls hidden\": the players do not see which Watchers check them, nor the GM's rolls (no numbers, no 3D dice) – only their own roll and whether they stay undetected. \"Names, rolls & number hidden\": they do not learn how many Watchers there are either (no Watcher at all: the GM confirms on the card). \"Off\": everything open.",
+        scope: "world", config: true, type: String, default: "names",
+        choices: { names: "Names & rolls hidden", number: "Names, rolls & number hidden", off: "Off – everything open" },
+        onChange: () => ui.chat?.render?.(),
+    });
+    Hooks.once("ready", async () => {
+        // take the old on / off over once (only when the new choice was never saved)
+        if (!game.user?.isGM || game.users?.activeGM?.id !== game.user.id)
+            return;
+        const stored = game.settings.storage?.get("world")?.getSetting?.(`${MODULE}.netQuietHiddenMode`);
+        if (!stored && game.settings.get(MODULE, "netQuietHidden") === false)
+            await game.settings.set(MODULE, "netQuietHiddenMode", "off");
     });
     // range to the Access Point: the Netrunner's body moves
     Hooks.on("updateToken", (doc, changes) => {
@@ -2339,7 +2392,7 @@ export function registerAccessPoints() {
     for (const hook of ["createToken", "updateToken", "deleteToken", "createTile", "updateTile", "deleteTile", "createDrawing", "updateDrawing", "deleteDrawing", "updateRegion", "updateScene"])
         Hooks.on(hook, (doc) => { redrawScene(doc?.parent?.id ?? doc?.id); if (hook === "updateToken")
             refreshAccessPoint(doc); });
-    Hooks.on("deleteToken", (doc) => { const view = views.get(doc.id); if (view && view.keepOpen !== doc.id) // GM jacked it out from the menu: stays open
+    Hooks.on("deleteToken", (doc) => { const view = views.get(doc.id); if (view && view.keepOpen !== doc.id && !game.user?.isGM) // the GM's window stays open (any Jack Out, Unplug all)
         void view.close();
         // a window whose active token left the architecture: nobody is active any more
         for (const v of views.values())

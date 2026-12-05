@@ -460,21 +460,38 @@
 /* v1.6.0 / v1.7.3: Programs dropdown in the token menu (rez / derez, 1 NET Action each) – the toggle is a normal menu button */
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown { display: flex; flex-direction: column; gap: 3px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-toggle { display: flex; align-items: center; gap: 4px; }
-.cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-toggle > span { flex: 1; }
+.cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-toggle > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cprnet-netview .cprnet-netview-menu .cprnet-dropdown-caret { opacity: .7; transition: transform .15s; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown.is-open .cprnet-dropdown-caret { transform: rotate(90deg); }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list { display: flex; flex-direction: column; gap: 3px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list[hidden] { display: none; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list > button { margin-left: 10px; display: flex; align-items: baseline; gap: 6px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list > button small { margin-left: auto; padding: 0; white-space: nowrap; }
-.cprnet-netview .cprnet-netview-menu .cprnet-program-row { margin-left: 10px; display: flex; align-items: baseline; gap: 6px; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row { margin-left: 10px; display: flex; align-items: center; gap: 6px; transition: margin-left 120ms ease-out; }
+/* v1.10.1: rezzed programs sit a bit further in (besides the highlight) */
+/* v1.10.4: the row gets narrower when indented (it stays inside the menu – REZ stays visible) */
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row { box-sizing: border-box; width: calc(100% - 10px); min-width: 0; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row.active { margin-left: 24px; width: calc(100% - 24px); }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row small { flex: none; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-icon { cursor: pointer; border-radius: 3px; position: relative; flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-icon img { width: 20px; height: 20px; border: 0; object-fit: contain; filter: grayscale(.6) brightness(.85); }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row.active .cprnet-program-icon img { filter: none; }
+/* v1.10.2: the icon opens the item */
+.cprnet-netview .cprnet-netview-menu .cprnet-program-icon:hover, .cprnet-netview .cprnet-netview-menu .cprnet-program-icon:focus-visible { outline: 1px solid #64f1df; box-shadow: 0 0 6px #64f1df; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-icon:hover img { filter: none; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-lock { position: absolute; right: -4px; bottom: -3px; font-size: 10px; color: #ffb300; text-shadow: 0 0 2px #000, 0 0 2px #000; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-row > i { flex: none; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-row small { margin-left: auto; padding: 0; white-space: nowrap; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-row[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 /* v1.7.5 / v1.7.6: the row rezzes / derezzes, only the program's name is a link (like the Readouts of Combat HUD dX) */
-.cprnet-netview .cprnet-netview-menu .cprnet-program-name { cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cprnet-netview .cprnet-netview-menu .cprnet-program-name:hover, .cprnet-netview .cprnet-netview-menu .cprnet-program-name:focus-visible { color: #64f1df; text-decoration: underline; outline: none; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* v1.7.0: "Out of range" card (range to the Access Point) */
 .cprnet-range-card h3 { margin: 0 0 4px; font-size: 14px; border: 0; }
 .cprnet-range-card h3 i { color: #ff6400; }
 .cprnet-range-card p { margin: 0 0 6px; }
+
+/* v1.9.1: "Unsafe" checkbox next to Jack Out – ticked, the button turns orange */
+.cprnet-netview .cprnet-netview-footer button.cprnet-netview-jackout.is-unsafe { border-color: #ff6400; color: #ffd2b0; background: #3a1d08; }
+.cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe { flex: none; display: inline-flex; align-items: center; gap: 3px; margin: 0 2px 0 4px; font-size: 12px; white-space: nowrap; cursor: pointer; color: #ffd2b0; }
+.cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe input { margin: 0; width: 14px; height: 14px; cursor: pointer; }
+.cprnet-netview .cprnet-netview-footer button.cprnet-netview-jackout:disabled { opacity: .45; }

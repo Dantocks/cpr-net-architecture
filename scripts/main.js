@@ -3,6 +3,25 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v1.10.5: NET window – NET Actions counter: reset button (back to 0); option "NET Actions counter GM only" (default on: players' buttons greyed out).
+ * v1.10.4: fix – Programs dropdown: rezzed (indented) rows stay inside the menu, REZ always shown as current/max.
+ * v1.10.3: Programs dropdown – short line: only REZ ("REZ 4/7" when damaged) and "used" / "destroyed"; DEF in the hover text.
+ * v1.10.2: Programs dropdown – a click on the program's icon opens the item again (the row rezzes / derezzes).
+ * v1.10.1: Programs dropdown – each program shows its own icon (padlock on it when locked), rezzed ones are indented;
+ *   the name is no link any more (too easy to hit).
+ * v1.10.0: the Armor program lowers ALL brain damage by 4 (CP:R p. 202) – also Black ICE, Hellhound and the Unsafe
+ *   Jack Out card ("Armor absorbs the brain damage" at 4 or less); texts say "body armor (SP) ignored". Option "programs
+ *   once per Netrun / destroyed until the next Jack In": Armor, Flak, Shield locked for the run once rezzed and derezzed,
+ *   programs destroyed by the rules (Asp, Dragon / Sabertooth / Killer at REZ 0, Poison Flatline) locked too – players
+ *   can't rez them (menu, sheet), the GM is asked; Undo unlocks; a new Jack In starts without locks.
+ * v1.9.1: "Unsafe Jack Out" is a checkbox "Unsafe" next to "Jack Out" (ticked: the Jack Out is unsafe, also while
+ *   Superglued); NET window 960 px wide by default, so the footer is never cut off.
+ * v1.9.0: Going Quiet option as a choice – names & rolls hidden / also the number of Watchers hidden (no Watcher: the GM
+ *   confirms) / off. Rezzing out of combat says "no NET Action counted". Programs dropdown: "x rezzed · y installed".
+ *   Pneuma's Scene Tools: players can right-click a revealed Scene Tools Access Point that is a released NET Access
+ *   Point (option, Auto). Netrunner vs Netrunner: the roll dialog shows the program (Hellbolt …) instead of "Zap".
+ *   "Unsafe Jack Out" button next to "Jack Out" (Jack Out greyed out while Superglued). The GM's NET window stays open on
+ *   every Jack Out (also Unplug all Netrunners).
  * v1.8.1: option "NET: count only in combat" (on): NET Actions and Sword / Banhammer uses are only counted while the
  *   Netrunner (NET token or body) is in a started combat – another combat somewhere else no longer counts. Blocking when
  *   used up: only in the Netrunner's combat.
@@ -78,6 +97,7 @@ import { registerNetActions } from "./net-actions.js";
 import { registerPrograms } from "./programs.js";
 import { registerChatButtons } from "./chat-buttons.js";
 import { registerLook } from "./look.js";
+import { registerSceneTools } from "./scene-tools.js";
 
 const OLD = "pneuma-combattools";
 /** only the GM edit of the Combat Tools up to gmedit.107 contains the NET architecture – the original Combat Tools and gmedit.108+ do not,
@@ -97,6 +117,7 @@ Hooks.once("init", () => {
     registerPrograms();
     registerChatButtons();
     registerLook();
+    registerSceneTools();
     // Right-click on an Access Point works like in Pneuma's Combat Tools: the menu opens WITHOUT selecting the
     // Access Point, so your Netrunner stays selected (Jack In takes the selected token). This applies to a GM while
     // the Access Point is not selected, to players who do not own it, and to everyone with Shift held.

@@ -195,3 +195,30 @@ export async function spendNetActions(runner, cost) {
     try { await runner.update({ [`flags.${MODULE}.${ACTIONS_FLAG}`]: netActionsOf(runner) + cost }); }
     catch (error) { console.warn(MODULE, "NET Actions counter", error); }
 }
+
+// ---------- v1.10.0: programs locked for the rest of a run (Defenders once per Netrun, destroyed programs) ----------
+/** option "NET: programs once per Netrun / destroyed until the next Jack In" */
+export function programLocksOn() {
+    try {
+        return game.settings.get(MODULE, "netProgramLocks") !== false;
+    }
+    catch {
+        return true;
+    }
+}
+/** why this program can't be rezzed again in this run ("used" · "destroyed (Asp)") – undefined: free */
+export function programLock(token, programId) {
+    if (!token || !programId || !programLocksOn())
+        return undefined;
+    return foundry.utils.getProperty(token, `flags.${MODULE}.netrun.locks.${programId}`) || undefined;
+}
+/** GM: lock / unlock a program for this run (stored on the NET token – a new Jack In starts without locks) */
+export async function setProgramLock(token, programId, reason) {
+    // only jacked-in Netrunners (an NPC Netrunner of the architecture has no run – and must not get one)
+    if (!token || !programId || !game.user?.isGM || !foundry.utils.getProperty(token, `flags.${MODULE}.netrun`))
+        return;
+    const now = foundry.utils.getProperty(token, `flags.${MODULE}.netrun.locks.${programId}`);
+    if (reason ? now === reason : !now)
+        return;
+    await token.update(reason ? { [`flags.${MODULE}.netrun.locks.${programId}`]: reason } : { [`flags.${MODULE}.netrun.locks.-=${programId}`]: null });
+}
