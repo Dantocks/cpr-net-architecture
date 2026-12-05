@@ -32,8 +32,9 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - **Netrunner vs Netrunner:** Zap, Vrizzbolt, Hellbolt, Nervescrub, Poison Flatline, Superglue, DeckKRASH and attacks on the target's rezzed programs – Flak, Shield and Armor count automatically, every effect is applied by the GM on the chat card and can be undone in the Jack Out summary
 - **Jack Out** in the NET window with an **Unsafe** checkbox – an **Unsafe Jack Out** (checkbox, menu or DeckKRASH, also while Superglued): a card lists every rezzed Black ICE the Netrunner met – the GM rolls and applies each effect, with Undo there and in the Jack Out summary
 - **Unplug all Netrunners** (GM): every Netrunner jacks out with its Jack Out summary, other player tokens are removed – only Black ICE and Demons stay
-- **Black ICE & Demons** fight back – damage, effects and status are applied automatically
-- **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, back to 0 every new round
+- **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo)
+- **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, ↺ to reset to 0, back to 0 every new round
+- **NET Actions counter GM only** (option, on by default): only the GM changes the counter by hand – players see ▲ / ▼ / ↺ greyed out; automatic counting is not affected
 - **Going Quiet** and optional automatic **Lying in Wait**
 - **Going Quiet, hidden GM rolls** (option): names & rolls hidden (default), also the number of Watchers hidden, or all open – players see their own roll and whether they stay undetected
 - **Going Quiet, private stealth cards** (option, on by default): Quiet Jack In, Evade Detection and Watcher searches – card and dice – only for the GM and the stealthed Netrunner's owners
@@ -41,7 +42,9 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - **NPC Netrunners** in the architecture: the GM moves them like Netrunners, searches with them (Interface from their NET role + Pathfinder) and fights runner vs runner in both directions – they stay Watchers
 - **Armor** (Defender) lowers all brain damage by 4 – also from Black ICE and the Unsafe Jack Out card
 - **Programs once per Netrun** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In – players can't rez them, the GM is asked
-- **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the name to open the program – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
+- **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the program's icon to open it – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
+  - each program shows its own icon (a small padlock when locked); rezzed programs are indented and listed first
+  - short info line: REZ as current/max (e.g. `REZ 4/7` when damaged) and `used` / `destroyed` for locked programs – DEF and details in the hover text
 - **Range to the Access Point** (option: 6 m, 8 m or off): no Jack In out of range; if the body leaves the range during a run, the GM gets an "Out of range" card with Unsafe Jack Out
 - **Open NET view** on the Access Point (eye icon) – Jack In again simply reopens the running window
 - Player moves in the NET go through the GM's client – Combat Tools' movement mode never blocks them
