@@ -5,7 +5,7 @@
 // Demon tokens). The Netrunner always enters on the leftmost floor tile (unless the GM picked another
 // entry floor) and moves floor to floor by clicking a floor or with the arrow keys. "Jack Out" removes it.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Application, Dialog, elementOf, freeMove, primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
+import { Dialog, elementOf, freeMove, primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
 import { runnerAttackItems, glueOf, setForceOut, postUnsafeCard, linkUnsafeSummary, iceMetOnCards } from "./runner-combat.js";
 import { programItems, rezzedText } from "./programs.js";
 import { attackerLeft, ATTACK_USES_FLAG, derezAll, actionsForKinds, configureFloor, FLOOR_KINDS, floorInfo, ICE_ACTIONS, RUNNER_ACTIONS, runNetAction, startIceAction, hasPassed, passageOpen, togglePassage, clearPassages, restoreRez, postJackOutSummary, goingQuiet, stealthOf, isStealthed, postStealthCard, stealthResult } from "./net-actions.js";
@@ -154,13 +154,15 @@ async function hideAllButEntry(scene, data) {
         await scene.updateEmbeddedDocuments("Token", tokens.map(({ _id, hidden }) => ({ _id, hidden })));
     return [...tiles, ...tokens].filter(u => u.hidden).length;
 }
-/** GM: reveal every tile, drawing and token of the architecture (the opposite of the hiding by "Reset Net Arch").
+/** GM: reveal every tile and token of the architecture (the opposite of the hiding by "Reset Net Arch"). Hidden drawings
+ *  stay hidden – they are the GM's notes –, unless the floors themselves are drawings (an architecture without tiles).
  *  Returns the number revealed. */
 async function revealAll(scene) {
     if (!game.user?.isGM || !scene)
         return 0;
     const open = (list) => Array.from(list ?? []).filter(d => d.hidden).map(d => ({ _id: d.id, hidden: false }));
-    const tiles = open(scene.tiles), drawings = open(scene.drawings), tokens = open(scene.tokens);
+    const drawn = floorList(scene).some(f => f.type === "drawing");
+    const tiles = open(scene.tiles), drawings = drawn ? open(scene.drawings) : [], tokens = open(scene.tokens);
     if (tiles.length)
         await scene.updateEmbeddedDocuments("Tile", tiles);
     if (drawings.length)
@@ -554,6 +556,16 @@ async function resetPositions(scene) {
         await scene.updateEmbeddedDocuments("Token", changed, freeMove(changed.map(u => u._id), { animate: false }));
     return changed.length;
 }
+/** GM ("Reset Net Arch"): programs locked for the run ("used" / "destroyed") can be rezzed again – returns for how many Netrunners */
+async function clearProgramLocks(scene) {
+    if (!game.user?.isGM || !scene)
+        return 0;
+    const updates = Array.from(scene.tokens ?? []).filter(t => Object.keys(flagOf(t, `${RUN_FLAG}.locks`) ?? {}).length)
+        .map(t => ({ _id: t.id, [`flags.${MODULE}.${RUN_FLAG}.-=locks`]: null }));
+    if (updates.length)
+        await scene.updateEmbeddedDocuments("Token", updates);
+    return updates.length;
+}
 // ---------- GM side: create / move / remove the Netrunner token ----------
 function netToken(scene, sourceUuid, actorId) {
     const tokens = Array.from(scene.tokens ?? []);
@@ -939,7 +951,8 @@ async function chooseNetJournal(onChange) {
 const views = new Map();
 /** height of the GM button row in the NET window footer (row + gap, see .cprnet-netview-row.is-gm) */
 const GM_ROW = 30;
-class NetView extends Application {
+/** v2.1.0: a window of the new kind (ApplicationV2) – title bar with ⋮ menu, Copy UUID and Close like every V13 window */
+class NetView extends foundry.applications.api.ApplicationV2 {
     ap;
     tokenId;
     data; // tokenId "" = spectator view (no own Netrunner)
@@ -948,17 +961,34 @@ class NetView extends Application {
     /** the token this window acts with (left-click / Tab): a Netrunner, for the GM also a Black ICE / Demon */
     activeId;
     constructor(ap, tokenId) {
-        super();
+        // players have no GM button row: the window is that much lower, the map keeps the same size as the GM's
+        super({ id: tokenId ? `cprnet-netview-${tokenId}` : `cprnet-netview-view-${accessPointData(ap).scene}`,
+            position: { width: 960, height: game.user?.isGM ? 368 : 368 - GM_ROW } });
         this.ap = ap;
         this.tokenId = tokenId;
         this.activeId = tokenId || "";
         this.data = accessPointData(ap);
     }
-    static get defaultOptions() {
-        // players have no GM button row: the window is that much lower, the map keeps the same size as the GM's
-        return foundry.utils.mergeObject(super.defaultOptions, { classes: ["cprnet-netview", "themed", "theme-dark"], width: 960, height: game.user?.isGM ? 360 : 360 - GM_ROW, resizable: true, popOut: true, minimizable: true });
-    }
-    get id() { return this.tokenId ? `cprnet-netview-${this.tokenId}` : `cprnet-netview-view-${this.data.scene}`; }
+    static DEFAULT_OPTIONS = {
+        classes: ["cprnet-netview", "themed", "theme-dark"],
+        window: {
+            resizable: true, minimizable: true,
+            // the ⋮ menu (GM only – without entries V13 hides the button)
+            controls: [
+                { action: "showPlayers", icon: "fa-solid fa-users", label: "Show to Players", visible: () => !!game.user?.isGM },
+                { action: "closePlayers", icon: "fa-solid fa-users-slash", label: "Close for Players", visible: () => !!game.user?.isGM },
+                { action: "openScene", icon: "fa-solid fa-map", label: "Open Scene", visible: () => !!game.user?.isGM },
+                { action: "configureScene", icon: "fa-solid fa-gear", label: "Configure Scene", visible: () => !!game.user?.isGM },
+            ],
+        },
+        actions: {
+            showPlayers() { this.showToPlayers(); },
+            closePlayers() { this.closeForPlayers(); },
+            openScene() { void this.scene?.view(); },
+            configureScene() { void this.scene?.sheet?.render(true); },
+            copySceneUuid: { handler: NetView.copySceneUuid, buttons: [0, 2] },
+        },
+    };
     get title() { return `NET — ${this.scene?.name ?? "?"}`; }
     get scene() { return game.scenes?.get(this.data.scene); }
     get token() { return this.tokenId ? this.scene?.tokens?.get(this.tokenId) : undefined; }
@@ -1006,13 +1036,33 @@ class NetView extends Application {
         this.setActive(next.id);
     }
     // ---------- window ----------
-    async _renderInner() {
+    /** Copy UUID in the title bar, as in the sheets of V13 (right-click: the id) – of the NET scene, GM only */
+    async _renderFrame(options) {
+        const frame = await super._renderFrame(options);
+        if (game.user?.isGM) {
+            const label = esc(game.i18n.localize("SHEETS.CopyUuid"));
+            this.window.close.insertAdjacentHTML("beforebegin", `<button type="button" class="header-control icon fa-solid fa-passport" data-action="copySceneUuid" data-tooltip="${label}" aria-label="${label}"></button>`);
+        }
+        return frame;
+    }
+    static copySceneUuid(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        const scene = this.scene;
+        if (!scene || event.detail > 1)
+            return;
+        const type = event.button === 2 ? "id" : "uuid", id = scene[type];
+        void game.clipboard.copyPlainText(id);
+        ui.notifications.info("DOCUMENT.IdCopiedClipboard", { format: { label: game.i18n.localize("DOCUMENT.Scene"), type, id } });
+    }
+    async _renderHTML() {
         const root = document.createElement("div");
         root.className = "cprnet-netview-body";
         root.innerHTML = `<div class="cprnet-netview-stage" tabindex="0" aria-label="NET architecture"><div class="cprnet-netview-world"></div><span class="cprnet-netview-keys" aria-hidden="true"><i class="fas fa-keyboard"></i> Keys control the NET</span></div>
       <footer class="cprnet-netview-footer"></footer>`;
-        return $(root);
+        return root;
     }
+    _replaceHTML(root, content) { content.replaceChildren(root); }
     footerHTML() {
         // Concept D: row 1 always the same (active token · floor ‹ › · NET Actions · status slot · ? · rules · overview ·
         // Jack Out), row 2 only for the GM (Show · Save Start | Reset · Unplug all). Nothing shifts any more: controls that
@@ -1042,16 +1092,16 @@ class NetView extends Application {
         </div>
         ${gm ? `<div class="cprnet-netview-row is-gm"><span class="cprnet-netview-gmlabel">GM</span>
         <button type="button" class="cprnet-netview-gm" data-net-show title="Open this NET architecture window for all players"><i class="fas fa-users"></i> Show to Players</button>
-        <button type="button" class="cprnet-netview-gm" data-net-reveal title="Reveal everything: every floor, arrow, drawing, Black ICE and Demon of this architecture becomes visible (&quot;Reset Net Arch&quot; hides it again)"><i class="fas fa-eye"></i> Reveal everything</button>
+        <button type="button" class="cprnet-netview-gm" data-net-reveal title="Reveal everything: every floor, arrow, Black ICE and Demon of this architecture becomes visible (&quot;Reset Net Arch&quot; hides it again). Hidden drawings, like your notes, stay hidden"><i class="fas fa-eye"></i> Reveal everything</button>
         <button type="button" class="cprnet-netview-gm" data-net-savestart title="Save the current positions of all Black ICE / Demons as the start for &quot;Reset Net Arch&quot;"><i class="fas fa-floppy-disk"></i> Save Start</button>
         <span class="cprnet-netview-sep"></span>
-        <button type="button" class="cprnet-netview-gm" data-net-start title="Reset the architecture: all Black ICE / Demons back to their start positions, all Netrunners back to the first floor, every Password blocks again, every Black ICE / Demon has full REZ, inactive player tokens are removed and everything except the first floor is hidden"><i class="fas fa-rotate-left"></i> Reset Net Arch</button>
+        <button type="button" class="cprnet-netview-gm" data-net-start title="Reset the architecture: all Black ICE / Demons back to their start positions, all Netrunners back to the first floor, every Password blocks again, every Black ICE / Demon has full REZ, used / destroyed programs of the Netrunners can be rezzed again, inactive player tokens are removed and everything except the first floor is hidden"><i class="fas fa-rotate-left"></i> Reset Net Arch</button>
         <button type="button" class="cprnet-netview-gm" data-net-unplug title="Kick every player token out of this NET architecture: each Netrunner jacks out (with its Jack Out summary), every other player token is removed – only Black ICE and Demons stay"><i class="fas fa-plug-circle-minus"></i> Unplug all Netrunners</button>
         </div>` : ""}`;
     }
     /** the footer follows the active token (drawn again whenever it changes) */
     renderFooter() {
-        const root = this.element?.[0], footer = root?.querySelector(".cprnet-netview-footer");
+        const root = this.element, footer = root?.querySelector(".cprnet-netview-footer");
         if (!footer)
             return;
         footer.innerHTML = this.footerHTML();
@@ -1097,9 +1147,10 @@ class NetView extends Application {
         footer.querySelector("[data-net-start]")?.addEventListener("click", () => void (async () => {
             const removed = await removeInactiveRunners(this.scene); // old copies / stray player tokens
             const moved = await resetPositions(this.scene);
+            const unlocked = await clearProgramLocks(this.scene); // v2.0.2: used / destroyed programs are free again
             const hidden = await hideAllButEntry(this.scene, this.data);
             const healed = await restoreRez(this.scene); // every Black ICE / Demon back to full REZ
-            ui.notifications.info(`NET Architecture reset: ${removed} inactive player token(s) removed, ${moved} token(s) back at their start positions, ${healed} Black ICE / Demon(s) back to full REZ, ${hidden} tile(s) / token(s) hidden – only the first floor is visible.`);
+            ui.notifications.info(`NET Architecture reset: ${removed} inactive player token(s) removed, ${moved} token(s) back at their start positions, ${healed} Black ICE / Demon(s) back to full REZ, program locks cleared for ${unlocked} Netrunner(s), ${hidden} tile(s) / token(s) hidden – only the first floor is visible.`);
         })().catch(report));
         // GM: everyone out – Netrunners jack out (their summaries are posted), other player tokens are removed; ICE stays
         footer.querySelector("[data-net-unplug]")?.addEventListener("click", () => void (async () => {
@@ -1136,15 +1187,21 @@ class NetView extends Application {
             ui.notifications.info(`Start positions saved for ${n} token(s).`);
         })().catch(report));
         footer.querySelector("[data-net-reveal]")?.addEventListener("click", () => void revealAll(this.scene).then(n => ui.notifications.info(n ? `Revealed ${n} hidden element(s) of this NET architecture.` : "Everything is already visible.")).catch(report));
-        footer.querySelector("[data-net-show]")?.addEventListener("click", () => {
-            game.socket.emit(CHANNEL, { netrun: "show", accessPoint: this.ap.uuid, gm: game.user.id });
-            ui.notifications.info("NET architecture window opened for all players.");
-        });
+        footer.querySelector("[data-net-show]")?.addEventListener("click", () => this.showToPlayers());
         this.drawStealth();
     }
-    activateListeners(html) {
-        super.activateListeners(html);
-        const root = html[0];
+    showToPlayers() {
+        game.socket.emit(CHANNEL, { netrun: "show", accessPoint: this.ap.uuid, gm: game.user.id });
+        ui.notifications.info("NET architecture window opened for all players.");
+    }
+    /** the players' windows of this architecture close – a player whose own Netrunner is jacked in here keeps it */
+    closeForPlayers() {
+        game.socket.emit(CHANNEL, { netrun: "hide", scene: this.data.scene, gm: game.user.id });
+        ui.notifications.info("NET architecture window closed for all players – jacked-in Netrunners keep theirs.");
+    }
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        const root = this.element;
         const stage = root.querySelector(".cprnet-netview-stage");
         const report = (error) => ui.notifications.error(String(error?.message ?? error));
         // click = make a token active / move the active Netrunner, drag = pan
@@ -1237,8 +1294,10 @@ class NetView extends Application {
         });
         stage.addEventListener("pointerdown", event => { if (!event.target.closest(".cprnet-netview-menu"))
             this.closeMenu(); }, true);
-        new ResizeObserver(() => { if (!this.userZoomed)
-            this.view = undefined; this.draw(); }).observe(stage);
+        this._resize?.disconnect();
+        this._resize = new ResizeObserver(() => { if (!this.userZoomed)
+            this.view = undefined; this.draw(); });
+        this._resize.observe(stage);
         this.renderFooter();
         this.draw();
         stage.focus();
@@ -1272,7 +1331,7 @@ class NetView extends Application {
         this.view = { scale, offX: (stage.clientWidth - b.width * scale) / 2 - b.x * scale, offY: (stage.clientHeight - b.height * scale) / 2 - b.y * scale };
     }
     applyView() {
-        const world = this.element?.[0]?.querySelector(".cprnet-netview-world");
+        const world = this.element?.querySelector(".cprnet-netview-world");
         if (world && this.view)
             world.style.transform = `translate(${this.view.offX}px, ${this.view.offY}px) scale(${this.view.scale})`;
     }
@@ -1287,7 +1346,7 @@ class NetView extends Application {
             cancelAnimationFrame(this._drawFrame);
             this._drawFrame = 0;
         }
-        const root = this.element?.[0];
+        const root = this.element;
         const stage = root?.querySelector(".cprnet-netview-stage"), world = root?.querySelector(".cprnet-netview-world");
         if (!stage || !world)
             return;
@@ -1361,7 +1420,7 @@ class NetView extends Application {
     }
     /** Going Quiet: status chip in the footer and a frame around the whole view while the own Netrunner is stealthed */
     drawStealth() {
-        const root = this.element?.[0];
+        const root = this.element;
         const chip = root?.querySelector("[data-net-stealth]");
         if (!root || !chip)
             return;
@@ -1408,7 +1467,7 @@ class NetView extends Application {
         }).join("");
     }
     scenePoint(event) {
-        const stage = this.element?.[0]?.querySelector(".cprnet-netview-stage");
+        const stage = this.element?.querySelector(".cprnet-netview-stage");
         if (!stage || !this.view)
             return;
         const rect = stage.getBoundingClientRect();
@@ -1422,12 +1481,12 @@ class NetView extends Application {
         return this.floorOfToken(this.activeRunner());
     }
     hover(event) {
-        const marker = this.element?.[0]?.querySelector(".cprnet-netview-hover");
+        const marker = this.element?.querySelector(".cprnet-netview-hover");
         const p = this.scenePoint(event);
         if (!marker || !p)
             return;
         const over = this.tokenAt(p.x, p.y), runner = this.activeRunner();
-        const stage = this.element?.[0]?.querySelector(".cprnet-netview-stage");
+        const stage = this.element?.querySelector(".cprnet-netview-stage");
         if (stage)
             stage.style.cursor = (over && this.canControl(over)) || (!over && runner) ? "pointer" : "default";
         const floor = runner && !over ? this.floorAt(p.x, p.y) : undefined;
@@ -1516,11 +1575,11 @@ class NetView extends Application {
         }).filter(r => r.along > 0).sort((a, b) => a.score - b.score)[0];
         await this.moveTo(best?.f);
     }
-    closeMenu() { this.element?.[0]?.querySelector(".cprnet-netview-menu")?.remove(); }
+    closeMenu() { this.element?.querySelector(".cprnet-netview-menu")?.remove(); }
     /** small context menu at the mouse position */
     showMenu(event, title, items, report, note = "") {
         this.closeMenu();
-        const body = this.element?.[0]?.querySelector(".cprnet-netview-body");
+        const body = this.element?.querySelector(".cprnet-netview-body");
         if (!body || !items.length)
             return;
         const rect = body.getBoundingClientRect();
@@ -1571,6 +1630,7 @@ class NetView extends Application {
             content += `</div>`;
         menu.innerHTML = `<strong>${esc(title)}</strong>${note ? `<small>${esc(note)}</small>` : ""}` + content;
         menu.addEventListener("contextmenu", e => e.preventDefault());
+        const lastClick = new Map();
         const bind = (button) => button.addEventListener("click", e => {
             e.stopPropagation();
             const index = Number(button.dataset.item), item = items[index];
@@ -1581,6 +1641,11 @@ class NetView extends Application {
                 this.closeMenu();
                 return void Promise.resolve(item.run?.()).catch(report);
             }
+            // v2.0.2: a double-click counts as one click (it would rez and derez at once – Armor, Flak, Shield were then used up)
+            const now = performance.now();
+            if (now - (lastClick.get(index) ?? -Infinity) < 500)
+                return;
+            lastClick.set(index, now);
             button.disabled = true;
             void Promise.resolve(item.run?.()).then(next => {
                 if (!menu.isConnected)
@@ -1888,8 +1953,14 @@ class NetView extends Application {
         }
     }
     async close(options) {
-        views.delete(this.tokenId || `view-${this.data.scene}`);
+        const key = this.tokenId || `view-${this.data.scene}`;
+        if (views.get(key) === this)
+            views.delete(key);
         return super.close(options);
+    }
+    _onClose(options) {
+        super._onClose(options);
+        this._resize?.disconnect();
     }
 }
 /** a Netrunner token in a NET scene */
@@ -1938,13 +2009,12 @@ function openView(ap, tokenId) {
     if (existing) {
         existing.ap = ap;
         existing.data = data;
-        existing.render(true);
-        existing.bringToTop();
+        void existing.render({ force: true }).then(() => existing.minimized ? existing.maximize() : undefined);
         return;
     }
     const view = new NetView(ap, tokenId);
     views.set(key, view);
-    view.render(true);
+    void view.render({ force: true });
 }
 /** the view a user should get: his own Netrunner in that architecture, otherwise a spectator view */
 function openForMe(ap) {
@@ -2374,7 +2444,7 @@ export function registerAccessPoints() {
             return;
         for (const view of views.values()) {
             if (view.activeId !== doc.id) continue;
-            const box = view.element?.[0]?.querySelector(".cprnet-netview-actions");
+            const box = view.element?.querySelector(".cprnet-netview-actions");
             const value = box?.querySelector("[data-net-act-value]");
             if (value) value.innerHTML = netActionsHTML(doc);
             const max = netActionsLimit(doc);
@@ -2454,6 +2524,17 @@ export function registerAccessPoints() {
                 const ap = fromUuidSync(packet.accessPoint);
                 if (ap)
                     openForMe(ap);
+                return;
+            }
+            if (packet.netrun === "hide") {
+                if (game.user?.isGM)
+                    return;
+                const tokens = Array.from(game.scenes?.get(packet.scene)?.tokens ?? []);
+                if (tokens.some(t => flagOf(t, RUN_FLAG) && t.isOwner))
+                    return;
+                for (const view of [...views.values()])
+                    if (view.data.scene === packet.scene)
+                        void view.close();
                 return;
             }
             if (packet.netrun === "result") {

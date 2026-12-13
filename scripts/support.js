@@ -9,9 +9,7 @@ export function primaryGM() {
 export const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------- Foundry V13 ----------
-/** the V1 window classes – still part of V13, only under their new address */
-export const { Application } = foundry.appv1.api;
-/** V13 draws V1 windows in the light theme – ours stay dark like in V12 */
+/** the small dialogs are still V1 windows (under their new address); V13 draws those in the light theme – ours stay dark */
 export class Dialog extends foundry.appv1.api.Dialog {
     constructor(data, options = {}) {
         super(data, { ...options, classes: [...(options.classes ?? ["dialog"]), "themed", "theme-dark", "cprnet-dialog"] });

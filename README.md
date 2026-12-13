@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.0.1
+# Easy Net Arch (Cyberpunk RED) v2.1.0
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -23,6 +23,8 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - Turns any token into an **Access Point** – configure it, lock/release it for players
 - **Jack In / Jack Out** from the token's right-click menu – your Netrunner stays selected
 - **NET window** showing the architecture: floors, branches, passages, Black ICE and Demons
+- **⋮ menu** in the title bar of the NET window (GM): **Show to Players**, **Close for Players** (jacked-in players keep their window), **Open Scene**, **Configure Scene** – plus Copy UUID of the NET scene
+- **Reveal everything** (GM) shows all floors, arrows, Black ICE and Demons – hidden drawings (your notes in the scene) stay hidden
 - Runners only see the floors they have already reached
 - All **NET actions** with chat cards and the system's own dice (Dice So Nice works)
 - **New controls:** left-click a token to make it active (Tab cycles), left-click a floor or use the arrow keys to move, right-click a token for the active token's actions against it – the GM can steer every Netrunner, Black ICE and Demon
@@ -41,7 +43,7 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - **Stealthed Netrunners** are invisible to other players in the NET window and keep to the edge of a floor – a visible Netrunner's position never gives them away
 - **NPC Netrunners** in the architecture: the GM moves them like Netrunners, searches with them (Interface from their NET role + Pathfinder) and fights runner vs runner in both directions – they stay Watchers
 - **Armor** (Defender) lowers all brain damage by 4 – also from Black ICE and the Unsafe Jack Out card
-- **Programs once per Netrun** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In – players can't rez them, the GM is asked
+- **Programs once per Netrun** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In or "Reset Net Arch" – players can't rez them, the GM is asked
 - **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the program's icon to open it – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
   - each program shows its own icon (a small padlock when locked); rezzed programs are indented and listed first
   - short info line: REZ as current/max (e.g. `REZ 4/7` when damaged) and `used` / `destroyed` for locked programs – DEF and details in the hover text
@@ -60,7 +62,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.0.1.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.1.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

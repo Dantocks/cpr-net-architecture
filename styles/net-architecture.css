@@ -269,7 +269,7 @@
 .cprnet-status-cleanup-card .cprnet-combat-summary { overflow-wrap: anywhere; }
 .cprnet-armor-controls > .cprnet-ablate-armor { grid-column:1 / -1; }
 .cprnet-netview .window-content { padding: 0; overflow: hidden; background: #050c12; }
-.cprnet-netview .cprnet-netview-body { display: flex; flex-direction: column; height: 100%; }
+.cprnet-netview .cprnet-netview-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; }
 .cprnet-netview .cprnet-netview-stage { position: relative; flex: 1 1 auto; overflow: hidden; cursor: crosshair; outline: none;
   background: radial-gradient(circle at 50% 40%, #0c2430, #03080c); }
 .cprnet-netview .cprnet-netview-stage:focus-visible { box-shadow: inset 0 0 0 1px #64f1df; }
@@ -509,3 +509,5 @@
 .cprnet-dialog .dialog-buttons button { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; }
 .cprnet-dialog .dialog-buttons button:hover { border-color: #64f1df; box-shadow: 0 0 6px #64f1df88; }
 .cprnet-dialog .dialog-buttons button.default { border-color: #64f1df; }
+/* v2.1.0: V13 draws the checkbox as an icon of its own size (new windows: 20 px) – it fits the 14 px box again */
+.cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe input::before, .cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe input::after { font-size: 14px; }

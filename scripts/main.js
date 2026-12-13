@@ -3,6 +3,11 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.1.0: the NET window is a window of the new kind (ApplicationV2): title bar like every V13 window, with a ⋮ menu for the GM
+ *   (Show to Players, Close for Players, Open Scene, Configure Scene) and Copy UUID. "Reveal everything" leaves hidden
+ *   drawings (the GM's notes) hidden.
+ * v2.0.2: Programs dropdown – a double-click counts as one click (it rezzed and derezzed at once, so Armor, Flak and Shield were used up),
+ *   "used" shows right after derezzing; "Reset Net Arch" also clears the program locks of the Netrunners.
  * v2.0.1: new display name "Easy Net Arch (Cyberpunk RED)" – the module id stays cpr-net-architecture, so scenes and settings are kept.
  * v2.0.0: Foundry V13 and CPR system 0.93.1+ (Foundry V12: stay on v1.10.6). Token HUD buttons, right-click on Access Points and
  *   chat cards use the V13 API; rolls use the system's new roll classes – no libWrapper and no Combat Tools dice helpers needed

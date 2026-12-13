@@ -27,11 +27,15 @@ export function rezzedText(actor) {
     const list = programsOf(actor).filter(p => p.system?.isRezzed);
     return list.length ? `Rezzed: ${list.map(p => `${p.name} (${stats(p)})`).join(", ")}` : "No programs rezzed";
 }
+/** derezzing this program uses it up for the rest of the run (the primary GM's client saves the lock) */
+const locksWhenDerezzed = (token, p) => programLocksOn() && !!game.users?.activeGM && DEFENDER.test(String(p.name))
+    && !!foundry.utils.getProperty(token, `flags.${MODULE}.${RUN_FLAG}`);
 /** one entry of the Programs dropdown */
-function programEntry(token, p) {
+function programEntry(token, p, justUsed = false) {
     const on = !!p.system?.isRezzed, rez = progRez(p), dead = !on && Number.isFinite(rez) && rez <= 0;
     // v1.10.0: locked for this run – players can't rez it, the GM is asked
-    const lock = !on ? programLock(token, p.id) : undefined, gm = !!game.user?.isGM;
+    // v2.0.2: justUsed – derezzed a moment ago, the primary GM's client is still saving the lock
+    const lock = !on ? programLock(token, p.id) ?? (justUsed ? "used" : undefined) : undefined, gm = !!game.user?.isGM;
     const why = lock ? lockText(p.name, lock) : "";
     // v1.10.3: short line – only REZ (current, "/max" when damaged); DEF and the full state are in the hover text.
     // The icon, highlight and indent already show rezzed / derezzed; only "used" / "destroyed" are named.
@@ -42,7 +46,7 @@ function programEntry(token, p) {
         icon: on ? "fa-toggle-on" : "fa-toggle-off", img: p.img, locked: !!lock, program: true, openItem: () => token.actor?.items?.get(p.id)?.sheet?.render(true), active: on, disabled: dead || (!!lock && !gm), keepOpen: true,
         title: `${dead ? `${p.name}: REZ 0 – it can't be rezzed` : lock ? (gm ? `${why} – GM: click to rez anyway` : why) : `${on ? "Derez" : "Rez"} ${p.name} – 1 NET Action`}\n${stats(p)} · ${on ? "rezzed" : "derezzed"}`,
         // the menu stays open: the entry is replaced by its new state
-        run: async () => { await toggleProgram(token, p.id); const fresh = token.actor?.items?.get(p.id); return fresh ? programEntry(token, fresh) : undefined; } };
+        run: async () => { await toggleProgram(token, p.id); const fresh = token.actor?.items?.get(p.id); return fresh ? programEntry(token, fresh, on && !fresh.system?.isRezzed && locksWhenDerezzed(token, fresh)) : undefined; } };
 }
 /** the menu items: one dropdown "Programs" (rezzed first) */
 export function programItems(token) {
