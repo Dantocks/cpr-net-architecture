@@ -1,8 +1,9 @@
-/* NET Architecture – Cyberpunk RED · Foundry V13, CPR system 0.93.1 or newer
+/* Easy Net Arch (Cyberpunk RED) · Foundry V13, CPR system 0.93.1 or newer
  * The NET architecture of Pneuma's Combat Tools (GM edit 0.9.30-gmedit.106) as a module of its own:
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.0.1: new display name "Easy Net Arch (Cyberpunk RED)" – the module id stays cpr-net-architecture, so scenes and settings are kept.
  * v2.0.0: Foundry V13 and CPR system 0.93.1+ (Foundry V12: stay on v1.10.6). Token HUD buttons, right-click on Access Points and
  *   chat cards use the V13 API; rolls use the system's new roll classes – no libWrapper and no Combat Tools dice helpers needed
  *   any more. Access Points without an actor also work next to the Combat Tools. A message tells when the system's rolls can't
@@ -199,7 +200,7 @@ Hooks.once("ready", async () => {
             if (old) { try { await game.settings.set(MODULE, key, JSON.parse(old.value)); } catch (e) { await game.settings.set(MODULE, key, old.value); } }
         }
         await game.settings.set(MODULE, "migrated", true);
-        if (docs) ui.notifications.info(`NET Architecture: NET data of Pneuma's Combat Tools taken over (${docs} scenes / tiles / tokens).`);
+        if (docs) ui.notifications.info(`Easy Net Arch: NET data of Pneuma's Combat Tools taken over (${docs} scenes / tiles / tokens).`);
     } catch (error) {
         console.error(MODULE, "taking over the Combat Tools data", error);
     }

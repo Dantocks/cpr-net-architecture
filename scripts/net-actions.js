@@ -223,7 +223,7 @@ function rollProblem(error) {
     if (problemShown)
         return;
     problemShown = true;
-    ui.notifications.warn(`NET Architecture: the rolls of the Cyberpunk RED system (${game.system?.version ?? "?"}) could not be used – a plain 1d10 is rolled instead. Details in the console (F12).`, { permanent: true });
+    ui.notifications.warn(`Easy Net Arch: the rolls of the Cyberpunk RED system (${game.system?.version ?? "?"}) could not be used – a plain 1d10 is rolled instead. Details in the console (F12).`, { permanent: true });
 }
 let cpr;
 function cprModules() {

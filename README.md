@@ -1,7 +1,7 @@
-# NET Architecture (Cyberpunk RED) v2.0.0
+# Easy Net Arch (Cyberpunk RED) v2.0.1
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
-Made with Claude.ai.
+Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
 ## ⚠️ You build the NET yourself
 This module brings the **tools** to run a NET Architecture – **not the NET content**. Before you can use it:
@@ -60,11 +60,11 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.0.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.0.1.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed
-2. Open your world, **Manage Modules** → enable **NET Architecture (Cyberpunk RED)**
+2. Open your world, **Manage Modules** → enable **Easy Net Arch (Cyberpunk RED)**
 3. Set up your NET scenes as described above
 4. Right-click a token on your map → configure it as an Access Point and link it to a NET scene
 
