@@ -506,7 +506,9 @@
 .cprnet-dialog .window-content :is(select, input[type="text"], input[type="number"]) { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; }
 .cprnet-dialog .window-content select option { background: #10272f; color: #d7f3ef; }
 .cprnet-dialog .window-content .notes { color: #9fd8cf; }
-.cprnet-dialog .dialog-buttons button { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; }
+/* v2.1.1: one line per button, so all are equally high; what does not fit goes into a second row */
+.cprnet-dialog .dialog-buttons { flex-wrap: wrap; row-gap: 5px; }
+.cprnet-dialog .dialog-buttons button { white-space: nowrap; background: #10272f; border: 1px solid #487a82; color: #d7f3ef; }
 .cprnet-dialog .dialog-buttons button:hover { border-color: #64f1df; box-shadow: 0 0 6px #64f1df88; }
 .cprnet-dialog .dialog-buttons button.default { border-color: #64f1df; }
 /* v2.1.0: V13 draws the checkbox as an icon of its own size (new windows: 20 px) – it fits the 14 px box again */

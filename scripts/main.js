@@ -3,6 +3,7 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.1.1: the buttons of the small dialogs (Access Point …) are all equally high.
  * v2.1.0: the NET window is a window of the new kind (ApplicationV2): title bar like every V13 window, with a ⋮ menu for the GM
  *   (Show to Players, Close for Players, Open Scene, Configure Scene) and Copy UUID. "Reveal everything" leaves hidden
  *   drawings (the GM's notes) hidden.
