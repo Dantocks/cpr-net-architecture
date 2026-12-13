@@ -1,5 +1,5 @@
 /* Helpers the NET architecture took from Pneuma's Combat Tools – reduced to what Netrunning needs,
- * without libWrapper and without the rest of the Combat Tools. */
+ * without the rest of the Combat Tools – plus the few places where Foundry V13 needs a common way. */
 export const MODULE = "cpr-net-architecture";
 
 /** the active GM with the lowest id does the work that needs GM rights (socket requests) */
@@ -8,109 +8,77 @@ export function primaryGM() {
 }
 export const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// ---------- Cyberpunk RED rolls ----------
-/** the system's dice handler (also when the system is loaded from a CDN, e.g. on The Forge) */
-export function nativeDiceHandlerURL() {
+// ---------- Foundry V13 ----------
+/** the V1 window classes – still part of V13, only under their new address */
+export const { Application } = foundry.appv1.api;
+/** V13 draws V1 windows in the light theme – ours stay dark like in V12 */
+export class Dialog extends foundry.appv1.api.Dialog {
+    constructor(data, options = {}) {
+        super(data, { ...options, classes: [...(options.classes ?? ["dialog"]), "themed", "theme-dark", "cprnet-dialog"] });
+    }
+}
+/** hooks pass an HTMLElement (never use [0] on it: a <form> returns its first field); V1 windows still pass jQuery */
+export const elementOf = (html) => html instanceof HTMLElement ? html : html?.[0];
+/** open / close the Token HUD for a token – not hud.bind(): the Combat Tools refuse tokens without an actor there */
+export function toggleTokenHUD(token) {
+    const hud = canvas.tokens?.hud;
+    if (!hud)
+        return;
+    const job = hud.object === token ? hud.close() : hud.render({ force: true, position: true, object: token });
+    void Promise.resolve(job).catch(error => console.error(MODULE, "Token HUD", error));
+}
+/** update options for moves by the module: V13 stops a token at walls also when its position is set directly */
+export const freeMove = (ids, options = {}) => ({
+    ...options,
+    movement: Object.fromEntries([ids].flat().map(id => [id, { constrainOptions: { ignoreWalls: true, ignoreCost: true } }])),
+});
+
+// ---------- Cyberpunk RED rolls (system 0.93+: every CPR roll is a Foundry roll) ----------
+/** a module file of the running system (also when the system is loaded from a CDN, e.g. on The Forge) */
+export function systemModuleURL(path) {
     const systemPath = "/systems/cyberpunk-red-core/";
-    const handlerPath = "modules/extern/cpr-dice-handler.js";
     for (const script of Array.from(globalThis.document?.querySelectorAll?.("script[type='module'][src]") ?? [])) {
         const url = new URL(script.src);
         if (url.pathname.includes(systemPath) && url.pathname.endsWith("/cpr.js"))
-            return new URL(handlerPath, url).href;
+            return new URL(path, url).href;
     }
     for (const entry of globalThis.performance?.getEntriesByType("resource") ?? []) {
         const url = new URL(entry.name);
-        if (url.pathname.includes(systemPath) && url.pathname.endsWith("/" + handlerPath))
+        if (url.pathname.includes(systemPath) && url.pathname.endsWith("/" + path))
             return entry.name;
     }
-    return systemPath + handlerPath;
+    return foundry.utils.getRoute(systemPath.slice(1) + path);
 }
-let api;
-const hiddenDice = new WeakSet();
-/** With Pneuma's Combat Tools active, their own dice helpers are used (same module instance, so they share its
- *  hidden-dice list and its libWrapper registration) – this module then never touches the dice handler itself,
- *  so libWrapper sees no conflict. */
-let ctApi;
-async function combatToolsDice() {
-    if (!game.modules?.get("pneuma-combattools")?.active) return null;
-    ctApi ??= (async () => {
-        try {
-            const url = foundry.utils.getRoute("modules/pneuma-combattools/scripts/native-combat.js");
-            const m = await import(new URL(url, globalThis.location?.href).href);
-            return typeof m.rollHidden === "function" && typeof m.showSavedDice === "function" ? m : null;
-        } catch (error) {
-            console.warn("cpr-net-architecture | Combat Tools dice helpers not available, using own ones", error);
-            return null;
-        }
-    })();
-    return ctApi;
-}
-/** the system's Dice class; its 3D dice are skipped for rolls marked hidden (they are shown later with the card) */
-async function nativeAPI() {
-    api ??= (async () => {
-        const Dice = (await import(nativeDiceHandlerURL())).default;
-        if (globalThis.libWrapper?.register) {
-            // through libWrapper, so other modules wrapping the dice handler are not overridden
-            globalThis.cprNetArchNative = { Dice };
-            globalThis.libWrapper.register(MODULE, "cprNetArchNative.Dice.handle3dDice", function (wrapped, roll, mode, ...rest) {
-                return hiddenDice.has(roll) ? Promise.resolve() : wrapped(roll, mode, ...rest);
-            }, "MIXED");
-        } else if (typeof Dice.handle3dDice === "function" && !Dice.handle3dDice.cprNetArch) {
-            const original = Dice.handle3dDice;
-            const wrapped = function (roll, mode, ...rest) {
-                return hiddenDice.has(roll) ? Promise.resolve() : original.call(this, roll, mode, ...rest);
-            };
-            wrapped.cprNetArch = true;
-            Dice.handle3dDice = wrapped;
-        }
-        return { Dice };
-    })();
-    return api;
-}
-/** roll a CPR roll without showing its dice now (only this roll, never the global roll mode) */
+/** roll a CPR roll – the system shows no 3D dice here, they are shown later with the card (showSavedDice) */
 export async function rollHidden(roll) {
-    const ct = await combatToolsDice();
-    if (ct) return ct.rollHidden(roll);
-    await nativeAPI();
-    for (const key of ["_roll", "_critRoll"]) {
-        let value = roll[key];
-        Object.defineProperty(roll, key, {
-            configurable: true, enumerable: true,
-            get: () => value, set: (next) => { value = next; if (next) hiddenDice.add(next); },
-        });
-    }
     await roll.roll();
 }
 export function diceJSON(roll) {
-    return [roll._roll, roll._critRoll].filter((die) => !!die).map(die => JSON.stringify(die.toJSON()));
+    return [JSON.stringify((roll._tableRoll ?? roll).toJSON())];
 }
-/** show dice that were rolled hidden (Dice So Nice: as the user who rolled) */
+/** show saved dice with Dice So Nice, as the user who rolled (without Dice So Nice: nothing to show) */
 export async function showSavedDice(dice, mode, userId, audience) {
-    // "gmonly": only the GMs see the dice (Going Quiet: hidden GM rolls)
-    if (mode === "gmonly") {
-        audience = { whisper: Array.from(game.users?.values() ?? []).filter(u => u.isGM).map(u => u.id), blind: false };
-        mode = "gmroll";
-    }
-    const ct = await combatToolsDice();
-    if (ct) return ct.showSavedDice(dice, mode, userId, audience);
-    const { Dice } = await nativeAPI();
-    const user = userId ? game.users?.get(userId) : undefined;
-    await Promise.all(dice.map(async (json) => {
-        const roll = Roll.fromJSON(json);
-        if (user && game.modules?.get("dice-so-nice")?.active && game.dice3d?.showForRoll)
-            return game.dice3d.showForRoll(roll, user, true, audience?.whisper ?? null, false);
-        if (audience)
-            return game.user?.isGM ? Dice.handle3dDice(roll, mode) : undefined;
-        return Dice.handle3dDice(roll, mode);
-    }));
+    if (!game.dice3d?.showForRoll || !game.user)
+        return;
+    const user = (userId ? game.users?.get(userId) : undefined) ?? game.user;
+    const gms = Array.from(game.users ?? []).filter(u => u.isGM).map(u => u.id);
+    // who sees them – null: everybody. "gmonly": only the GMs (Going Quiet: hidden GM rolls)
+    const recipients = audience ? audience.whisper
+        : mode === "gmonly" || mode === "blindroll" ? gms
+            : mode === "gmroll" ? [...new Set([...gms, user.id])]
+                : mode === "selfroll" ? [user.id] : null;
+    const blind = !!recipients && !recipients.includes(game.user.id);
+    await Promise.all(dice.map(json => game.dice3d.showForRoll(Roll.fromJSON(json), user, true, recipients, blind)));
 }
 /** the system's own roll card for a roll */
 const rollIds = new WeakMap();
 export async function nativeCard(roll) {
     roll.criticalCard = roll.wasCritical();
+    roll.diceHTML = await (roll._tableRoll ?? roll).render();
     let id = rollIds.get(roll);
     if (!id) { id = foundry.utils.randomID(); rollIds.set(roll, id); }
-    return (await renderTemplate(roll.rollCard, roll)).replace(/^(\s*<[\w-]+)/, `$1 data-cprnet-roll-result="${id}"`);
+    const html = await foundry.applications.handlebars.renderTemplate(roll.rollCard, roll);
+    return html.replace(/^(\s*<[\w-]+)/, `$1 data-cprnet-roll-result="${id}"`);
 }
 
 // ---------- card look ----------

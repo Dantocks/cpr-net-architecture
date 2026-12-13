@@ -8,7 +8,7 @@
 //    again ("each copy can only be used once per Netrun", CP:R p. 202) and a program destroyed by the rules (Asp,
 //    Dragon / Sabertooth / Killer at REZ 0, Poison Flatline). Players can't rez it (menu or sheet), the GM is asked.
 //    A new Jack In starts without locks.
-import { MODULE, canSpendNetActions, spendNetActions, netActionsLimit, netActionsOf, combatOf, countsNow, programLock, setProgramLock, programLocksOn } from "./support.js";
+import { MODULE, Dialog, canSpendNetActions, spendNetActions, netActionsLimit, netActionsOf, combatOf, countsNow, programLock, setProgramLock, programLocksOn } from "./support.js";
 import { installedPrograms, progRez, numberAt } from "./net-actions.js";
 const RUN_FLAG = "netrun";
 /** the Defenders with "each copy can only be used once per Netrun" */

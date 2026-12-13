@@ -1,8 +1,12 @@
-/* NET Architecture – Cyberpunk RED · Foundry V12
+/* NET Architecture – Cyberpunk RED · Foundry V13, CPR system 0.93.1 or newer
  * The NET architecture of Pneuma's Combat Tools (GM edit 0.9.30-gmedit.106) as a module of its own:
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.0.0: Foundry V13 and CPR system 0.93.1+ (Foundry V12: stay on v1.10.6). Token HUD buttons, right-click on Access Points and
+ *   chat cards use the V13 API; rolls use the system's new roll classes – no libWrapper and no Combat Tools dice helpers needed
+ *   any more. Access Points without an actor also work next to the Combat Tools. A message tells when the system's rolls can't
+ *   be used (then a plain d10 is rolled). NET moves ignore walls in the NET scene; positions are read from the saved data (V13 animates them).
  * v1.10.6: "Netrunning" button – no journal linked by default (the old default page only existed in one world); a world that
  *   used it gets it linked once. Without a link the GM's click opens the chooser, players get a hint; "Default" became "Unlink".
  * v1.10.5: NET window – NET Actions counter: reset button (back to 0); option "NET Actions counter GM only" (default on: players' buttons greyed out).
@@ -93,7 +97,7 @@
  * v1.0.2: runs side by side with the original Pneuma's Combat Tools (own CSS classes and data attributes,
  *   so neither touches the other's chat cards or styles). Only the GM edit of the Combat Tools, which has the
  *   NET architecture built in, switches this module off. */
-import { MODULE } from "./support.js";
+import { MODULE, elementOf, toggleTokenHUD } from "./support.js";
 import { registerAccessPoints, isAccessPoint } from "./access-point.js";
 import { registerNetActions } from "./net-actions.js";
 import { registerPrograms } from "./programs.js";
@@ -120,19 +124,31 @@ Hooks.once("init", () => {
     registerChatButtons();
     registerLook();
     registerSceneTools();
-    // Right-click on an Access Point works like in Pneuma's Combat Tools: the menu opens WITHOUT selecting the
-    // Access Point, so your Netrunner stays selected (Jack In takes the selected token). This applies to a GM while
-    // the Access Point is not selected, to players who do not own it, and to everyone with Shift held.
-    // Normal right-click behaviour stays for all other tokens.
+    // a player's HUD on an Access Point they do not own shows only the NET buttons (the native ones would fail)
+    Hooks.on("renderTokenHUD", (hud, html) => {
+        const token = hud.object;
+        const foreign = !game.user.isGM && !!token && !token.isOwner && !!isAccessPoint(token);   // GM keeps all buttons
+        elementOf(html)?.classList?.toggle("cpr-net-foreign-ap", foreign);
+    });
+});
+
+// Right-click on an Access Point works like in Pneuma's Combat Tools: the menu opens WITHOUT selecting the
+// Access Point, so your Netrunner stays selected (Jack In takes the selected token). This applies to a GM while
+// the Access Point is not selected, to players who do not own it, and to everyone with Shift held.
+// Normal right-click behaviour stays for all other tokens.
+// Done in "setup", after the token classes of other modules ("init"): the Combat Tools close the menu of every token
+// without an actor, so an Access Point has to be handled before their class gets the click.
+Hooks.once("setup", () => {
+    if (combatToolsWithNet()) return;
     const Base = CONFIG.Token.objectClass;
     CONFIG.Token.objectClass = class NetArchToken extends Base {
         netClick = false;
-        canOpenNetMenu() {
+        canOpenNetMenu(event) {
             return !!isAccessPoint(this) && canvas.activeLayer === canvas.tokens && this.isVisible && !this.isPreview
-                && canvas.controls?.ruler?.state !== Ruler.STATES.MEASURING;
+                && !canvas.controls?.ruler?.active && !(CONFIG.Canvas.rulerClass?.canMeasure && event?.type === "pointerdown");
         }
         useNetMenu(event) {
-            return this.canOpenNetMenu() && ((game.user?.isGM && !this.controlled) || !this.isOwner || !!event?.shiftKey);
+            return this.canOpenNetMenu(event) && ((game.user?.isGM && !this.controlled) || !this.isOwner || !this.actor || !!event?.shiftKey);
         }
         _canHUD(user, event) {
             return super._canHUD(user, event) || this.useNetMenu(event);
@@ -146,22 +162,13 @@ Hooks.once("init", () => {
             if (!this.netClick) return super._onUnclickRight(event);
             this.netClick = false;
             event.stopPropagation();
-            if (!this.canOpenNetMenu()) return;
-            const hud = canvas.tokens.hud;
-            if (hud.object === this) hud.clear();
-            else hud.bind(this);
+            if (this.canOpenNetMenu(event)) toggleTokenHUD(this);
         }
         _onClickRight2(event) {
             if (!this.useNetMenu(event)) return super._onClickRight2(event);
             event.stopPropagation();   // no token sheet / config on a double right-click
         }
     };
-    // a player's HUD on an Access Point they do not own shows only the NET buttons (the native ones would fail)
-    Hooks.on("renderTokenHUD", (hud, html) => {
-        const token = hud.object;
-        const foreign = !game.user.isGM && !!token && !token.isOwner && !!isAccessPoint(token);   // GM keeps all buttons
-        (html[0] ?? html).classList?.toggle("cpr-net-foreign-ap", foreign);
-    });
 });
 
 // ---------- take over the NET data of Pneuma's Combat Tools (once, GM) ----------

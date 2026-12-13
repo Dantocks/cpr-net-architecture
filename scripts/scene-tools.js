@@ -3,7 +3,7 @@
 // on top (not clickable), and Foundry ignores hidden tokens for players. When such a token is also set up and released
 // as a NET Access Point, and Scene Tools has revealed it to this player, a right-click on its icon opens the NET menu
 // (Jack In / Open NET view) – option "Scene Tools Access Points: players can use them" (Auto: on with Scene Tools).
-import { MODULE } from "./support.js";
+import { MODULE, toggleTokenHUD } from "./support.js";
 import { isAccessPoint } from "./access-point.js";
 const ST = "pneuma-scenetools";
 export function registerSceneTools() {
@@ -16,7 +16,7 @@ export function registerSceneTools() {
     Hooks.once("ready", () => {
         if (game.user?.isGM)
             return;
-        canvas.app?.view?.addEventListener("pointerdown", onRightDown, true);
+        document.getElementById("board")?.addEventListener("pointerdown", onRightDown, true);
     });
 }
 function enabled() {
@@ -50,17 +50,12 @@ function apAt(point) {
 function onRightDown(event) {
     if (event.button !== 2 || game.user?.isGM || !enabled() || !canvas.ready || canvas.activeLayer !== canvas.tokens)
         return;
-    const point = canvas.canvasCoordinatesFromClient
-        ? canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY })
-        : canvas.stage.toLocal(new PIXI.Point(event.clientX, event.clientY));
+    const point = canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
     const token = apAt(point);
     if (!token)
         return;
     // the NET menu on the Token HUD (only the NET buttons for a player – see main.js); the selected Netrunner stays selected
     event.preventDefault();
     event.stopPropagation();
-    const hud = canvas.tokens.hud;
-    if (hud.object === token)
-        return void hud.clear();
-    hud.bind(token);
+    toggleTokenHUD(token);
 }

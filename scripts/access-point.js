@@ -5,7 +5,7 @@
 // Demon tokens). The Netrunner always enters on the leftmost floor tile (unless the GM picked another
 // entry floor) and moves floor to floor by clicking a floor or with the arrow keys. "Jack Out" removes it.
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
+import { Application, Dialog, elementOf, freeMove, primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
 import { runnerAttackItems, glueOf, setForceOut, postUnsafeCard, linkUnsafeSummary, iceMetOnCards } from "./runner-combat.js";
 import { programItems, rezzedText } from "./programs.js";
 import { attackerLeft, ATTACK_USES_FLAG, derezAll, actionsForKinds, configureFloor, FLOOR_KINDS, floorInfo, ICE_ACTIONS, RUNNER_ACTIONS, runNetAction, startIceAction, hasPassed, passageOpen, togglePassage, clearPassages, restoreRez, postJackOutSummary, goingQuiet, stealthOf, isStealthed, postStealthCard, stealthResult } from "./net-actions.js";
@@ -16,6 +16,10 @@ const RUN_FLAG = "netrun";
 const NET_FOLDER = /^net$/i;
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const flagOf = (doc, key) => foundry.utils.getProperty(doc, `flags.${MODULE}.${key}`);
+/** where a token stands: the saved position – V13 moves doc.x / doc.y along with the animation, so right after a move they
+ *  still give the old place (on clients that have the scene open) */
+const posX = (t) => t._source?.x ?? t.x;
+const posY = (t) => t._source?.y ?? t.y;
 function netActionsHTML(doc) {
     const n = netActionsOf(doc), max = netActionsLimit(doc), penalty = Number(netActionsPenaltyOf(doc).active ?? 0) || 0;
     return `<b>${n}</b>${max ? `<small>/${max}</small>` : ""}${penalty ? `<small class="cprnet-netactions-penalty" title="Vrizzbolt: −${penalty} this turn"> (Vrizzbolt)</small>` : ""}`;
@@ -127,7 +131,7 @@ function spotOn(scene, floor, token, stealth = sneaking(token)) {
     const grid = gridOf(scene), w = (token.width || 1) * grid, h = (token.height || 1) * grid;
     const c = centerOf(floor.bounds);
     const others = Array.from(scene.tokens ?? []).filter(t => t.id !== token.id && flagOf(t, RUN_FLAG) && sneaking(t) === stealth
-        && inside(floor.bounds, t.x + (t.width || 1) * grid / 2, t.y + (t.height || 1) * grid / 2)).length;
+        && inside(floor.bounds, posX(t) + (t.width || 1) * grid / 2, posY(t) + (t.height || 1) * grid / 2)).length;
     const shift = stealth ? [[-0.36, 0], [0.36, 0], [-0.36, -0.36], [0.36, -0.36]][others % 4]
         : [[0, 0], [-0.3, 0.3], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3]][others % 5];
     return { x: Math.round(c.x - w / 2 + shift[0] * floor.bounds.width), y: Math.round(c.y - h / 2 + shift[1] * floor.bounds.height) };
@@ -143,7 +147,7 @@ async function hideAllButEntry(scene, data) {
     const edge = entry.bounds.x + entry.bounds.width, grid = gridOf(scene);
     const tiles = Array.from(scene.tiles ?? []).map(t => ({ _id: t.id, hidden: t.x + t.width / 2 > edge, now: !!t.hidden })).filter(u => u.hidden !== u.now);
     const tokens = Array.from(scene.tokens ?? []).filter(t => !flagOf(t, RUN_FLAG))
-        .map(t => ({ _id: t.id, hidden: t.x + (t.width || 1) * grid / 2 > edge, now: !!t.hidden })).filter(u => u.hidden !== u.now);
+        .map(t => ({ _id: t.id, hidden: posX(t) + (t.width || 1) * grid / 2 > edge, now: !!t.hidden })).filter(u => u.hidden !== u.now);
     if (tiles.length)
         await scene.updateEmbeddedDocuments("Tile", tiles.map(({ _id, hidden }) => ({ _id, hidden })));
     if (tokens.length)
@@ -170,7 +174,7 @@ const isIce = (token) => ["blackIce", "demon"].includes(String(token?.actor?.typ
 /** the floor a Black ICE / Demon belongs to: the one it stands on, otherwise the floor right below it in its column
  *  (with branches several floors share a column) */
 function iceFloorIndex(floors, token, grid) {
-    const cx = token.x + (token.width || 1) * grid / 2, cy = token.y + (token.height || 1) * grid / 2;
+    const cx = posX(token) + (token.width || 1) * grid / 2, cy = posY(token) + (token.height || 1) * grid / 2;
     const column = floors.map((f, i) => ({ f, i })).filter(({ f }) => cx >= f.bounds.x && cx <= f.bounds.x + f.bounds.width);
     if (!column.length)
         return floors.map((f, i) => ({ i, d: Math.hypot(centerOf(f.bounds).x - cx, centerOf(f.bounds).y - cy) })).sort((a, b) => a.d - b.d)[0]?.i ?? -1;
@@ -186,7 +190,7 @@ function iceFloorIndex(floors, token, grid) {
 const iceOnFloor = (scene, floors, index) => {
     const grid = gridOf(scene);
     return Array.from(scene.tokens ?? []).filter(t => isIce(t) && iceFloorIndex(floors, t, grid) === index)
-        .sort((a, b) => a.x - b.x);
+        .sort((a, b) => posX(a) - posX(b));
 };
 const iceOfFloor = (scene, floor) => { const floors = floorList(scene); return iceOnFloor(scene, floors, floors.findIndex(f => f.id === floor.id)); };
 /** row of up to three ICE icons, centred above (or wherever they stand on) the floor */
@@ -270,14 +274,14 @@ async function placeIceNow(doc, to, fromLeft) {
     to = floors[toIndex];
     const there = iceOnFloor(scene, floors, toIndex).filter(t => t.id !== doc.id);
     // height (bottom row): like the ICE already there, otherwise the same offset the token had on its old floor
-    const bottom = (list) => Math.max(...list.map(t => t.y));
+    const bottom = (list) => Math.max(...list.map(t => posY(t)));
     const old = from ? iceOnFloor(scene, floors, index) : [];
     const y = there.length ? bottom(there) : to.bounds.y + (old.length && from ? bottom(old) - from.bounds.y : -((doc.height || 1) * grid) - grid * 0.2);
     // coming from the left it joins on the left, coming from the right on the right
     const arriving = fromLeft ? [doc, ...there] : [...there, doc];
     const staying = old.filter(t => t.id !== doc.id);
     const updates = [...iceLayout(scene, to, arriving, y), ...(staying.length && from ? iceLayout(scene, from, staying, bottom(old)) : [])];
-    await scene.updateEmbeddedDocuments("Token", updates);
+    await scene.updateEmbeddedDocuments("Token", updates, freeMove(updates.map(u => u._id)));
 }
 /** two floors in the same row: the centre of one lies in the other's height */
 const sameRow = (a, b) => { const cy = centerOf(b.bounds).y; return cy >= a.bounds.y && cy <= a.bounds.y + a.bounds.height; };
@@ -380,12 +384,13 @@ function confirmBlockedMove(doc, changes, options, userId) {
     if (!flagOf(doc, RUN_FLAG))
         return;
     const scene = doc.parent, grid = gridOf(scene), w = (doc.width || 1) * grid / 2, h = (doc.height || 1) * grid / 2;
-    const block = pathBlock(scene, doc, { x: doc.x + w, y: doc.y + h }, { x: (changes.x ?? doc.x) + w, y: (changes.y ?? doc.y) + h });
+    const block = pathBlock(scene, doc, { x: posX(doc) + w, y: posY(doc) + h }, { x: (changes.x ?? posX(doc)) + w, y: (changes.y ?? posY(doc)) + h });
     if (!block)
         return;
     const update = foundry.utils.deepClone(changes);
     delete update._id;
-    blockedPrompt(scene, doc, block, () => doc.update(update, { cprnetPathConfirmed: true, animate: options?.animate }));
+    delete update._movementHistory;
+    blockedPrompt(scene, doc, block, () => doc.update(update, freeMove(doc.id, { cprnetPathConfirmed: true, animate: options?.animate ?? true })));
     return false;
 }
 /** Path blocked: offer the check that opens it (Backdoor / Slide); the GM may also go on anyway.
@@ -397,7 +402,7 @@ function blockedPrompt(scene, runner, block, proceed) {
     const ice = iceOfFloor(scene, floor);
     const fail = (error) => { console.error(MODULE, error); ui.notifications.error(error?.message ?? String(error)); };
     const roll = (action) => void (async () => {
-        const c = { x: runner.x + (runner.width || 1) * grid / 2, y: runner.y + (runner.height || 1) * grid / 2 };
+        const c = { x: posX(runner) + (runner.width || 1) * grid / 2, y: posY(runner) + (runner.height || 1) * grid / 2 };
         if (!inside(floor.bounds, c.x, c.y))
             await moveNetToken(runner, floor);
         await runNetAction(runner, action, { label: block.floor, tile, ice });
@@ -410,7 +415,7 @@ function blockedPrompt(scene, runner, block, proceed) {
     if (gm && proceed)
         buttons.proceed = { icon: '<i class="fas fa-forward"></i>', label: "Proceed anyway", callback: () => void Promise.resolve(proceed()).catch(fail) };
     buttons.cancel = { icon: '<i class="fas fa-times"></i>', label: "Cancel" };
-    const moveFirst = (() => { const c = { x: runner.x + (runner.width || 1) * grid / 2, y: runner.y + (runner.height || 1) * grid / 2 }; return !inside(floor.bounds, c.x, c.y); })();
+    const moveFirst = (() => { const c = { x: posX(runner) + (runner.width || 1) * grid / 2, y: posY(runner) + (runner.height || 1) * grid / 2 }; return !inside(floor.bounds, c.x, c.y); })();
     new Dialog({
         title: `${runner.name}: path blocked`,
         content: `<p>Path blocked due to ${esc(blockReason(block))}.</p>`
@@ -478,7 +483,7 @@ async function snapshotStart(scene, force = false) {
     const start = {};
     for (const t of Array.from(scene.tokens ?? []))
         if (!flagOf(t, RUN_FLAG))
-            start[t.id] = { x: t.x, y: t.y };
+            start[t.id] = { x: posX(t), y: posY(t) };
     await scene.update({ [`flags.${MODULE}.-=${START_FLAG}`]: null });
     await scene.update({ [`flags.${MODULE}.${START_FLAG}`]: start });
 }
@@ -522,7 +527,7 @@ function rememberStart(doc, changes, _options, userId) {
     }
     if (start[doc.id])
         return;
-    void scene.update({ [`flags.${MODULE}.${START_FLAG}.${doc.id}`]: { x: doc.x, y: doc.y } }).catch((error) => console.error(MODULE, error));
+    void scene.update({ [`flags.${MODULE}.${START_FLAG}.${doc.id}`]: { x: posX(doc), y: posY(doc) } }).catch((error) => console.error(MODULE, error));
 }
 /** all tokens back to their start positions, all Netrunners back to the first floor */
 async function resetPositions(scene) {
@@ -541,12 +546,12 @@ async function resetPositions(scene) {
             const shift = [[0, 0], [-0.3, 0.3], [0.3, 0.3], [-0.3, -0.3], [0.3, -0.3]][runners++ % 5];
             updates.push({ _id: t.id, x: Math.round(c.x - w / 2 + shift[0] * entry.bounds.width), y: Math.round(c.y - h / 2 + shift[1] * entry.bounds.height), [`flags.${MODULE}.${RUN_FLAG}.iceMet`]: null });
         }
-        else if (start[t.id] && (start[t.id].x !== t.x || start[t.id].y !== t.y))
+        else if (start[t.id] && (start[t.id].x !== posX(t) || start[t.id].y !== posY(t)))
             updates.push({ _id: t.id, ...start[t.id] });
     }
-    const changed = updates.filter(u => { const t = scene.tokens.get(u._id); return t && (t.x !== u.x || t.y !== u.y); });
+    const changed = updates.filter(u => { const t = scene.tokens.get(u._id); return t && (posX(t) !== u.x || posY(t) !== u.y); });
     if (changed.length)
-        await scene.updateEmbeddedDocuments("Token", changed, { animate: false });
+        await scene.updateEmbeddedDocuments("Token", changed, freeMove(changed.map(u => u._id), { animate: false }));
     return changed.length;
 }
 // ---------- GM side: create / move / remove the Netrunner token ----------
@@ -599,7 +604,7 @@ async function gmJackIn(request) {
     if (existing) {
         // Same Access Point: continue on the current floor. Another Access Point: start at its entry floor.
         const same = flagOf(existing, `${RUN_FLAG}.accessPoint`) === ap.uuid;
-        await existing.update({ ...(same ? {} : spotOn(scene, floor, existing, !!run.stealth)), hidden: false, [`flags.${MODULE}.${RUN_FLAG}`]: run, [`flags.${MODULE}.-=${ATTACK_USES_FLAG}`]: null }, { animate: false });
+        await existing.update({ ...(same ? {} : spotOn(scene, floor, existing, !!run.stealth)), hidden: false, [`flags.${MODULE}.${RUN_FLAG}`]: run, [`flags.${MODULE}.-=${ATTACK_USES_FLAG}`]: null }, freeMove(existing.id, { animate: false }));
         await derezAtJackIn(existing.actor);
         lyingInWaitAtJackIn(existing);
         return existing.id;
@@ -655,13 +660,13 @@ async function runRequest(request) {
 let noGMHint = false;
 async function moveNetToken(token, floor) {
     if (game.user?.isGM || !isRunnerToken(token))
-        return token.update(spotOn(token.parent, floor, token));
+        return token.update(spotOn(token.parent, floor, token), freeMove(token.id));
     if (!primaryGM()) {
         if (!noGMHint) {
             noGMHint = true;
             ui.notifications.warn("No GM online – your Netrunner moves directly (Combat Tools' movement mode may stop it).");
         }
-        return token.update(spotOn(token.parent, floor, token));
+        return token.update(spotOn(token.parent, floor, token), freeMove(token.id));
     }
     await sendRequest("move", flagOf(token, `${RUN_FLAG}.accessPoint`) ?? "", { scene: token.parent.id, token: token.id, floor: floor.id });
 }
@@ -683,7 +688,7 @@ async function gmMove(request) {
         if (floor.hidden)
             throw Error("That floor is not revealed.");
         const grid = gridOf(scene), w = (token.width || 1) * grid / 2, h = (token.height || 1) * grid / 2;
-        const from = { x: token.x + w, y: token.y + h }, current = floorAtPoint(floors, from);
+        const from = { x: posX(token) + w, y: posY(token) + h }, current = floorAtPoint(floors, from);
         const glue = glueOf(token);
         if (glue && current && floorDepth(scene, floor) > floorDepth(scene, current))
             throw Error(`${token.name} is held by Superglue (${glue.rounds} round${glue.rounds === 1 ? "" : "s"} left) and can't go deeper.`);
@@ -691,7 +696,7 @@ async function gmMove(request) {
         if (block)
             throw Error(`${token.name}: path blocked due to ${blockReason(block)}.`);
     }
-    await token.update(spotOn(scene, floor, token), { cprnetPathConfirmed: true });
+    await token.update(spotOn(scene, floor, token), freeMove(token.id, { cprnetPathConfirmed: true }));
     return token.id;
 }
 function sendRequest(action, accessPoint, extra) {
@@ -951,7 +956,7 @@ class NetView extends Application {
     }
     static get defaultOptions() {
         // players have no GM button row: the window is that much lower, the map keeps the same size as the GM's
-        return foundry.utils.mergeObject(super.defaultOptions, { classes: ["cprnet-netview"], width: 960, height: game.user?.isGM ? 360 : 360 - GM_ROW, resizable: true, popOut: true, minimizable: true });
+        return foundry.utils.mergeObject(super.defaultOptions, { classes: ["cprnet-netview", "themed", "theme-dark"], width: 960, height: game.user?.isGM ? 360 : 360 - GM_ROW, resizable: true, popOut: true, minimizable: true });
     }
     get id() { return this.tokenId ? `cprnet-netview-${this.tokenId}` : `cprnet-netview-view-${this.data.scene}`; }
     get title() { return `NET — ${this.scene?.name ?? "?"}`; }
@@ -983,7 +988,7 @@ class NetView extends Application {
     activeRunner() { const a = this.active; return a && actsAsRunner(a) ? a : undefined; }
     /** every token this user can make active, in reading order (Tab) */
     controllable() {
-        return Array.from(this.scene?.tokens ?? []).filter(t => this.canControl(t)).sort((a, b) => (a.x - b.x) || (a.y - b.y));
+        return Array.from(this.scene?.tokens ?? []).filter(t => this.canControl(t)).sort((a, b) => (posX(a) - posX(b)) || (posY(a) - posY(b)));
     }
     setActive(id) {
         if (this.activeId === id)
@@ -1251,7 +1256,7 @@ class NetView extends Application {
                 add(d.x, d.y, Number(d.shape?.width) || 0, Number(d.shape?.height) || 0);
         for (const t of Array.from(scene.tokens ?? []))
             if (gm || !t.hidden)
-                add(t.x, t.y, (t.width || 1) * grid, (t.height || 1) * grid);
+                add(posX(t), posY(t), (t.width || 1) * grid, (t.height || 1) * grid);
         if (!xs.length) {
             const d = scene.dimensions;
             return d ? { x: d.sceneX, y: d.sceneY, width: d.sceneWidth, height: d.sceneHeight } : undefined;
@@ -1339,7 +1344,7 @@ class NetView extends Application {
             const stealthClass = stealth === "active" ? " is-stealth" : stealth === "establishing" ? " is-stealth-pending" : "";
             const badge = stealth === "active" || stealth === "establishing" ? `<span class="cprnet-netview-stealth-badge" title="${stealth === "active" ? "Stealthed" : "Jacking In quietly"}"><i class="fas fa-user-secret"></i></span>` : "";
             parts.push(`<div class="cprnet-netview-token${own ? " is-own" : ""}${act ? " is-active" : ""}${this.canControl(t) ? " is-controllable" : ""}${stealthClass}${t.hidden ? " is-hidden" : ""}" data-token="${t.id}" title="${esc(t.name)}${stealth === "active" ? " – stealthed" : ""}${isNpcRunner(t) ? `&#10;${esc(rezzedText(t.actor))}` : ""}"
-        style="${box(t.x, t.y, (t.width || 1) * grid, (t.height || 1) * grid)};opacity:${t.hidden ? 0.5 : t.alpha ?? 1}"><img src="${esc(src)}" alt="" style="transform:rotate(${t.rotation || 0}deg) scale(${sx},${sy})">${badge}</div>`);
+        style="${box(posX(t), posY(t), (t.width || 1) * grid, (t.height || 1) * grid)};opacity:${t.hidden ? 0.5 : t.alpha ?? 1}"><img src="${esc(src)}" alt="" style="transform:rotate(${t._source?.rotation || 0}deg) scale(${sx},${sy})">${badge}</div>`);
         }
         for (const t of tiles.filter(t => t.elevation >= fgElevation))
             parts.push(tileHTML(t));
@@ -1383,7 +1388,7 @@ class NetView extends Application {
         if (!scene || !runner)
             return "";
         const floors = floorList(scene), grid = gridOf(scene);
-        const c = { x: runner.x + (runner.width || 1) * grid / 2, y: runner.y + (runner.height || 1) * grid / 2 };
+        const c = { x: posX(runner) + (runner.width || 1) * grid / 2, y: posY(runner) + (runner.height || 1) * grid / 2 };
         const current = floorAtPoint(floors, c);
         if (!current)
             return "";
@@ -1450,7 +1455,7 @@ class NetView extends Application {
         }
         // players: a Password has to be cracked (Backdoor), Black ICE slid past (Slide), before going further
         const grid = gridOf(this.scene), w = (token.width || 1) * grid / 2, h = (token.height || 1) * grid / 2;
-        const block = game.user?.isGM ? undefined : pathBlock(this.scene, token, { x: token.x + w, y: token.y + h }, centerOf(floor.bounds));
+        const block = game.user?.isGM ? undefined : pathBlock(this.scene, token, { x: posX(token) + w, y: posY(token) + h }, centerOf(floor.bounds));
         if (block)
             return void blockedPrompt(this.scene, token, block);
         await moveNetToken(token, floor);
@@ -1477,7 +1482,7 @@ class NetView extends Application {
     /** topmost visible token / tile under a scene point */
     tokenAt(x, y) {
         const gm = !!game.user?.isGM, grid = gridOf(this.scene);
-        return Array.from(this.scene?.tokens ?? []).filter(t => seenBy(t, gm) && x >= t.x && y >= t.y && x <= t.x + (t.width || 1) * grid && y <= t.y + (t.height || 1) * grid)
+        return Array.from(this.scene?.tokens ?? []).filter(t => seenBy(t, gm) && x >= posX(t) && y >= posY(t) && x <= posX(t) + (t.width || 1) * grid && y <= posY(t) + (t.height || 1) * grid)
             .sort((a, b) => (b.elevation - a.elevation) || ((b.sort ?? 0) - (a.sort ?? 0)))[0];
     }
     tileAt(x, y) {
@@ -1653,7 +1658,7 @@ class NetView extends Application {
     }
     floorOfToken(token) {
         const grid = gridOf(this.scene);
-        return token ? this.floorAt(token.x + (token.width || 1) * grid / 2, token.y + (token.height || 1) * grid / 2) : undefined;
+        return token ? this.floorAt(posX(token) + (token.width || 1) * grid / 2, posY(token) + (token.height || 1) * grid / 2) : undefined;
     }
     iceInColumn(floor) {
         return this.scene ? iceOfFloor(this.scene, floor).filter(t => game.user?.isGM || !t.hidden) : [];
@@ -2030,7 +2035,7 @@ function bodyDistance(a, b) {
     if (!scene || scene !== b?.parent)
         return undefined;
     const size = scene.grid?.size || scene.dimensions?.size || 100, unit = Number(scene.grid?.distance ?? scene.dimensions?.distance) || 2;
-    const centre = (t) => ({ x: t.x + (t.width || 1) * size / 2, y: t.y + (t.height || 1) * size / 2 });
+    const centre = (t) => ({ x: posX(t) + (t.width || 1) * size / 2, y: posY(t) + (t.height || 1) * size / 2 });
     const p = centre(a), q = centre(b);
     if (canvas?.scene?.id === scene.id && canvas.grid?.measurePath) {
         try {
@@ -2123,7 +2128,7 @@ async function quietJackIn(ap, tokenId) {
 }
 const floorOfDoc = (scene, doc) => {
     const grid = gridOf(scene);
-    return floorAtPoint(floorList(scene), { x: doc.x + (doc.width || 1) * grid / 2, y: doc.y + (doc.height || 1) * grid / 2 });
+    return floorAtPoint(floorList(scene), { x: posX(doc) + (doc.width || 1) * grid / 2, y: posY(doc) + (doc.height || 1) * grid / 2 });
 };
 async function configure(token) {
     const current = accessPointData(token.document);
@@ -2177,7 +2182,7 @@ async function toggleRelease(token, hud) {
     await token.document.update({ [`flags.${MODULE}.${AP_FLAG}.enabled`]: enabled });
     ui.notifications.info(`${token.name}: ${enabled ? "released – players can jack in" : "locked – players cannot jack in"}.`);
     if (hud?.object === token)
-        hud.render?.(true);
+        void hud.render({ force: true });
 }
 /** Token HUD: GM plug icon (make / configure Access Point) and the network "Jack In" icon on Access Points. */
 function decorateHUD(hud, html) {
@@ -2194,25 +2199,25 @@ function decorateHUD(hud, html) {
     const place = (attempt = 0) => {
         if (hud.object !== token)
             return;
-        const root = html[0];
-        // Combat Tools adds its column asynchronously – wait a few frames for it, otherwise use the native right column
-        const column = root.querySelector(".pneuma-combat-column") ?? (attempt < 6 ? null : root.querySelector(".col.right"));
+        const root = elementOf(html);
+        // the Combat Tools may add their column a little later – wait a few frames for it, otherwise use the native right column
+        const tries = game.modules?.get("pneuma-combattools")?.active && token.actor ? 6 : 0;
+        const column = root.querySelector(".pneuma-combat-column") ?? (attempt < tries ? null : root.querySelector(".col.right"));
         if (!column) {
-            if (attempt < 6)
+            if (attempt < tries)
                 requestAnimationFrame(() => place(attempt + 1));
             return;
         }
         if (root.querySelector("[data-cprnet-netrun]"))
             return;
         const icon = (action, cls, title) => {
-            const el = document.createElement("div");
+            const el = document.createElement("button");
+            el.type = "button";
             el.className = "control-icon cprnet-netrun-icon";
-            el.setAttribute("role", "button");
-            el.tabIndex = 0;
             el.dataset.cprnetNetrun = action;
             el.title = title;
             el.setAttribute("aria-label", title);
-            el.innerHTML = `<i class="fas ${cls}" aria-hidden="true"></i>`;
+            el.innerHTML = `<i class="fas ${cls}" inert></i>`;
             const run = (event) => {
                 event.preventDefault();
                 event.stopPropagation();
@@ -2221,18 +2226,15 @@ function decorateHUD(hud, html) {
                         : action === "ice-left" ? moveIceFloor(token, -1) : action === "ice-right" ? moveIceFloor(token, 1) : configure(token);
                 void Promise.resolve(go).catch(error => ui.notifications.error(error.message ?? String(error)));
                 if (!["configure", "ice-left", "ice-right", "toggle-lock"].includes(action))
-                    hud.clear?.();
+                    void hud.close();
             };
             el.addEventListener("click", run);
-            el.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ")
-                run(event); });
             return el;
         };
         if (ap)
             column.append(icon("jack-in", "fa-network-wired", "Jack In"));
         if (ap && game.user?.isGM) {
             const lock = icon("toggle-lock", released ? "fa-lock-open" : "fa-lock", released ? "Released for players – click to lock" : "Locked for players – click to release");
-            lock.classList.toggle("active", released);
             column.append(lock);
         }
         if (game.user?.isGM && isIce(token) && floorList(token.document.parent).length) {
@@ -2245,6 +2247,14 @@ function decorateHUD(hud, html) {
             column.append(icon("configure", "fa-plug", ap ? "Access Point settings" : "Make Access Point"));
     };
     place();
+}
+/** an option changed how the cards look: draw this module's cards in the chat log again */
+function redrawCards() {
+    for (const li of ui.chat?.element?.querySelectorAll?.(".message[data-message-id]") ?? []) {
+        const message = game.messages?.get(li.dataset.messageId);
+        if (message?.flags?.[MODULE])
+            void ui.chat.updateMessage(message);
+    }
 }
 export function registerAccessPoints() {
     // DeckKRASH (GM button on the card): the target is jacked out at once – no Superglue check, it is an unsafe Jack Out
@@ -2302,7 +2312,7 @@ export function registerAccessPoints() {
     game.settings.register(MODULE, "netStealthCardsPrivate", {
         name: "NET: Going Quiet – stealth cards only for the Netrunner's owners",
         hint: "Quiet Jack In, Evade Detection and a Watcher's search for a stealthed Netrunner: the chat card (and its dice) is shown only to the GM and the owners of that Netrunner – for every other player it is an enemy Netrunner sneaking around.",
-        scope: "world", config: true, type: Boolean, default: true, onChange: () => ui.chat?.render?.(),
+        scope: "world", config: true, type: Boolean, default: true, onChange: redrawCards,
     });
     // v1.8.x on/off – replaced by the choice below (taken over once)
     game.settings.register(MODULE, "netQuietHidden", { scope: "world", config: false, type: Boolean, default: true });
@@ -2311,7 +2321,7 @@ export function registerAccessPoints() {
         hint: "Quiet Jack In, Evade Detection and Watcher searches. \"Names & rolls hidden\": the players do not see which Watchers check them, nor the GM's rolls (no numbers, no 3D dice) – only their own roll and whether they stay undetected. \"Names, rolls & number hidden\": they do not learn how many Watchers there are either (no Watcher at all: the GM confirms on the card). \"Off\": everything open.",
         scope: "world", config: true, type: String, default: "names",
         choices: { names: "Names & rolls hidden", number: "Names, rolls & number hidden", off: "Off – everything open" },
-        onChange: () => ui.chat?.render?.(),
+        onChange: redrawCards,
     });
     Hooks.once("ready", async () => {
         // take the old on / off over once (only when the new choice was never saved)
@@ -2326,8 +2336,7 @@ export function registerAccessPoints() {
         if (("x" in (changes ?? {}) || "y" in (changes ?? {})) && !flagOf(doc, RUN_FLAG))
             void checkRange(doc).catch(error => console.error(MODULE, "range", error));
     });
-    Hooks.on("renderChatMessage", (message, html) => {
-        const root = html?.[0] ?? html;
+    Hooks.on("renderChatMessageHTML", (message, root) => {
         root?.querySelectorAll?.("[data-cprnet-range-unsafe]").forEach(button => {
             if (!game.user?.isGM)
                 return button.remove();
@@ -2414,7 +2423,7 @@ export function registerAccessPoints() {
     Hooks.on("createToken", (doc, _options, userId) => {
         if (userId !== game.user?.id || !game.user?.isGM || flagOf(doc, RUN_FLAG) || !isNetScene(doc.parent) || !flagOf(doc.parent, START_FLAG))
             return;
-        void doc.parent.update({ [`flags.${MODULE}.${START_FLAG}.${doc.id}`]: { x: doc.x, y: doc.y } }).catch((error) => console.error(MODULE, error));
+        void doc.parent.update({ [`flags.${MODULE}.${START_FLAG}.${doc.id}`]: { x: posX(doc), y: posY(doc) } }).catch((error) => console.error(MODULE, error));
     });
     Hooks.on("updateActor", (actor) => { if (["blackIce", "demon"].includes(String(actor?.type)))
         redrawScene(); });

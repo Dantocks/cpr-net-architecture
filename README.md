@@ -1,6 +1,6 @@
-# NET Architecture (Cyberpunk RED) v1.10.6
+# NET Architecture (Cyberpunk RED) v2.0.0
 
-Run Cyberpunk RED NET Architectures in **Foundry VTT V12** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
+Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai.
 
 ## ⚠️ You build the NET yourself
@@ -56,7 +56,11 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module.json
 ```
-**Manual:** download `cpr-net-architecture_v1.10.6.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Foundry V12:** stay on v1.10.6 (no further updates) – use this manifest URL instead:
+```
+https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
+```
+**Manual (V13):** download `cpr-net-architecture_v2.0.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed
@@ -64,7 +68,7 @@ Then:
 3. Set up your NET scenes as described above
 4. Right-click a token on your map → configure it as an Access Point and link it to a NET scene
 
-Requires Foundry V12 and the Cyberpunk RED Core system. Works alongside Pneuma's Combat Tools and works best with Pneuma's Visual Tools.
+Requires **Foundry V13** and the **Cyberpunk RED Core system v0.93.1** or newer. No other module is required – it works alongside Pneuma's Combat Tools and Visual Tools (V13 versions), but does not need them.
 
 **Pneuma's Scene Tools:** its NetArch Scanner Access Points are hidden tokens. Set such a token up as a NET Access Point (GM: right-click → plug icon) and release it – players it was revealed to can then right-click its icon to jack in (option "Scene Tools Access Points", Auto by default). The GM's window stays open on every Jack Out.
 

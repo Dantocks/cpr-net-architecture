@@ -21,8 +21,7 @@ function twinTree(root) {
 }
 const watched = new WeakSet();
 export function registerLook() {
-    Hooks.on("renderChatMessage", (message, html) => {
-        const root = html?.[0] ?? html;
+    Hooks.on("renderChatMessageHTML", (message, root) => {
         if (!root || !message?.flags?.[MODULE]) return;
         twinTree(root);
         if (watched.has(root)) return;

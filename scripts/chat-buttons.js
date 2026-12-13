@@ -103,8 +103,8 @@ export function styleChatButtons(root, moduleCard = false) {
     watch();
 }
 export function registerChatButtons() {
-    Hooks.on("renderChatMessage", (message, html) => {
-        if (html[0])
-            styleChatButtons(html[0], !!foundry.utils.getProperty(message, 'flags.cpr-net-architecture'));
+    Hooks.on("renderChatMessageHTML", (message, html) => {
+        if (html)
+            styleChatButtons(html, !!foundry.utils.getProperty(message, 'flags.cpr-net-architecture'));
     });
 }

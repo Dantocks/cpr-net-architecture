@@ -11,7 +11,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { primaryGM, canSpendNetActions, spendNetActions, ACTIONS_FLAG, combatOf, countsNow, setProgramLock } from "./support.js";
 import { applyRvrPatch, decorateRvr, decorateTick, rvrSummaryEntries, rvrUndo, burnTick, TICK_FLAG, applyUnsafePatch, decorateUnsafe, unsafeSummaryRows } from "./runner-combat.js";
-import { diceJSON, nativeCard, nativeDiceHandlerURL, rollHidden, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus } from "./support.js";
+import { diceJSON, nativeCard, rollHidden, systemModuleURL, Dialog, elementOf, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus } from "./support.js";
 const MODULE = "cpr-net-architecture";
 const CHANNEL = "module.cpr-net-architecture";
 const FLOOR_FLAG = "netFloor";
@@ -216,16 +216,24 @@ export async function configureFloor(tile) {
     }).render(true);
 }
 // ---------- native Cyberpunk RED rolls ----------
+let problemShown = false;
+/** the system's rolls can't be used (e.g. changed by a system update): say so once instead of silently rolling a plain d10 */
+function rollProblem(error) {
+    console.error(MODULE, "Cyberpunk RED rolls not available – rolling a plain d10 instead", error);
+    if (problemShown)
+        return;
+    problemShown = true;
+    ui.notifications.warn(`NET Architecture: the rolls of the Cyberpunk RED system (${game.system?.version ?? "?"}) could not be used – a plain 1d10 is rolled instead. Details in the console (F12).`, { permanent: true });
+}
 let cpr;
 function cprModules() {
     cpr ??= (async () => {
         try {
-            const base = nativeDiceHandlerURL().replace(/modules\/extern\/cpr-dice-handler\.js$/, "modules/");
-            const [rolls, config] = await Promise.all([import(`${base}rolls/cpr-rolls.js`), import(`${base}system/config.js`)]);
+            const [rolls, config] = await Promise.all([import(systemModuleURL("modules/rolls/cpr-rolls.js")), import(systemModuleURL("modules/system/config.js"))]);
             return { rolls, config: config.default };
         }
         catch (error) {
-            console.warn(MODULE, "Cyberpunk RED roll modules not available", error);
+            rollProblem(error);
             return null;
         }
     })();
@@ -244,15 +252,16 @@ function abilityKey(config, wanted) {
 export async function statRoll(title, value, mods = []) {
     const m = await cprModules();
     try {
-        if (!m?.rolls?.CPRStatRoll)
-            throw Error("no CPRStatRoll");
-        const roll = new m.rolls.CPRStatRoll(title, value);
+        if (!m?.rolls?.CPRStatRoll?.create)
+            throw Error("no CPRStatRoll.create");
+        const roll = m.rolls.CPRStatRoll.create(title, value);
         if (mods.length)
             roll.addMod(mods);
         await rollHidden(roll);
         return { total: Number(roll.resultTotal), html: await nativeCard(roll), dice: diceJSON(roll), roller: game.user.id };
     }
-    catch {
+    catch (error) {
+        rollProblem(error);
         // without the system's roll classes: CPR style d10 (10 explodes once, 1 subtracts)
         const roll = await new Roll("1d10").evaluate();
         let total = value + roll.total + mods.reduce((s, x) => s + x.value, 0), detail = `${roll.total}`;
@@ -1739,8 +1748,7 @@ function decorate(message, root) {
         }, !rezAttack(s.action), `Roll damage ${formula}`, { iconOnly: true, className: "cprnet-result-damage" }));
 }
 export function registerNetActions() {
-    Hooks.on("renderChatMessage", (message, html) => { if (html[0])
-        decorate(message, html[0]); });
+    Hooks.on("renderChatMessageHTML", (message, html) => decorate(message, elementOf(html)));
     for (const hook of ["createChatMessage", "updateChatMessage"])
         Hooks.on(hook, (message) => { void recordPassage(message).catch(error => console.error(MODULE, "NET passage", error)); });
     // Hellbolt: a burning Netrunner ends its Turn – the GM gets a small card (Apply 2 damage / put out)
