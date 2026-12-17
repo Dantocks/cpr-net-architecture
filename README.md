@@ -3,6 +3,13 @@
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
+## 🖥️ The whole Netrun in one picture-in-picture window – side by side with combat
+**This is the heart of the module.** When a Netrunner jacks in, the NET Architecture opens in its **own floating window on top of the battlemap**. Nobody has to switch scenes:
+- **Everyone stays on the battlemap.** The Netrunner runs the NET in the window while the rest of the crew keeps fighting, sneaking or talking right beside it.
+- **Netrun and combat run at the same time.** Netrunner, Black ICE and Demons join the **same encounter** as the meat-space fight – one initiative order, one round, NET Actions and the meat-space turns in turn.
+- **Everything happens in the window:** moving through the floors, all NET Actions, programs, Black ICE and Demon attacks – with chat cards and the system's own dice.
+- Players get their window on Jack In, the GM sees every run and can show or close the window for the players.
+
 ## How to build a NET Architecture
 **Before you start:** this module brings the **tools**, not the NET content. **Create your Black ICE and Demon actors in the Actors tab first** (e.g. Hellhound, Wisp, Efreet) – they are not part of this module.
 
