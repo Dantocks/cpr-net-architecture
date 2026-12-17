@@ -1475,7 +1475,7 @@ export async function runNetAction(runner, actionId, floor) {
  *  (a new round has reset both counters anyway) */
 async function refundCancelled(s) {
     const spent = s.spent;
-    const token = game.scenes?.get(s.scene)?.tokens?.get(s.runner?.token ?? "");
+    const token = game.scenes?.get(s.scene)?.tokens?.get(spent?.token ?? s.runner?.token ?? "");
     if (!spent || spent.refunded || !token || spent.round !== roundKey(token))
         return;
     spent.refunded = true;
@@ -1499,14 +1499,20 @@ export async function postStealthCard(action, runner, floor, opponents) {
 export async function startIceAction(ice, runner, stat, floorLabel) {
     if (!game.user?.isGM)
         return;
+    // v2.1.2: a Demon's attack and search are NET Actions (Black ICE has none)
+    const cost = isDemon(ice.actor) && (stat === "atk" || stat === "int") ? 1 : 0;
+    if (cost && !(await canSpendNetActions(ice, cost, stat === "atk" ? "Attack" : "Search")))
+        return;
     const roll = await iceRoll(ice, stat);
     if (!roll)
         return;
     const s = { type: "ice-vs-runner", action: stat, scene: runner.parent.id, floor: floorLabel, runner: side(runner), ice: side(ice), iceRoll: roll, state: "waiting",
-        effect: iceEffect(ice.actor) || undefined, owners: ownerIds(runner.actor) };
+        effect: iceEffect(ice.actor) || undefined, owners: ownerIds(runner.actor),
+        ...(cost ? { spent: { cost: countsNow(ice) ? cost : 0, token: ice.id, round: roundKey(ice) } } : {}) };
     // Going Quiet, hidden: the searching Watcher stays anonymous for the players
     const speaker = hiddenCard(s) ? { scene: runner.parent.id, alias: "Watcher" } : ChatMessage.getSpeaker({ actor: ice.actor, token: ice });
     await ChatMessage.create({ speaker, content: cardHTML(s), flags: { [MODULE]: { [CARD_FLAG]: s } } });
+    await spendNetActions(ice, cost);
     // the ICE's dice are shown when the Netrunner has answered (like the attack roll of an exchange)
     if (stat !== "atk")
         for (const json of roll.dice)

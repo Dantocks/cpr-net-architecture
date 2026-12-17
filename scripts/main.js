@@ -3,7 +3,20 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.2.0: NET Architect (GM, Scenes tab button or right-click on the folder "NET"): a generator rolls a NET architecture
+ *   (floors, branches, Black ICE, Control Nodes, Files, Demon, Root), every floor and branch can then be changed by hand
+ *   (click a floor: a menu with type, a specific Black ICE / Demon – image and token follow –, DV, new branch, hidden GM note); "Build scene" creates the scene with the system's
+ *   floor images, floor types and DVs set and the tokens above their floors. Includes everything of v2.1.2 (not released on its own).
  * v2.1.1: the buttons of the small dialogs (Access Point …) are all equally high.
+ * v2.1.2: "Close for Players" and Copy UUID use the same action names as other windows – Combat HUD dX's "Window buttons" lists them once;
+ *   their icons are Foundry's (eye / crossed-out eye). Program locks (Armor, Flak, Shield) always belong to the run of the clicked
+ *   token – a Netrunner still jacked in in another architecture was asked about the lock over there; answering "No" is no longer
+ *   counted or reported as rezzed. Labels of the right-click menu are left-aligned again. "Close for Players" also closes the
+ *   window of jacked-in players. Programs dropdown: two groups, rezzed and derezzed, instead of indented rows.
+ *   Card buttons for players take the colours of the card theme (they stayed white).
+ *   New world setting "active token colour". "Toggle Combat State" in the NET window keeps using the running NET encounter
+ *   (no second one), and the NET window moves off the combat bar.
+ *   Demons have a NET Actions counter too (maximum from their sheet): attack and search count 1.
  * v2.1.0: the NET window is a window of the new kind (ApplicationV2): title bar like every V13 window, with a ⋮ menu for the GM
  *   (Show to Players, Close for Players, Open Scene, Configure Scene) and Copy UUID. "Reveal everything" leaves hidden
  *   drawings (the GM's notes) hidden.
@@ -111,6 +124,7 @@ import { registerPrograms } from "./programs.js";
 import { registerChatButtons } from "./chat-buttons.js";
 import { registerLook } from "./look.js";
 import { registerSceneTools } from "./scene-tools.js";
+import { registerArchitect } from "./architect.js";
 
 const OLD = "pneuma-combattools";
 /** only the GM edit of the Combat Tools up to gmedit.107 contains the NET architecture – the original Combat Tools and gmedit.108+ do not,
@@ -131,6 +145,7 @@ Hooks.once("init", () => {
     registerChatButtons();
     registerLook();
     registerSceneTools();
+    registerArchitect();
     // a player's HUD on an Access Point they do not own shows only the NET buttons (the native ones would fail)
     Hooks.on("renderTokenHUD", (hud, html) => {
         const token = hud.object;

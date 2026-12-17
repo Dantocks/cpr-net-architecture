@@ -303,7 +303,8 @@ function floorTree(scene) {
         lefts.set(f.id, left);
         // arrows pointing into the floor sit around its vertical middle (down arrows passing by do not)
         const mid = centerOf(f.bounds).y, reach = f.bounds.height * 0.3;
-        rowArrows.set(f.id, arrows.filter(t => { const c = ac(t); return Math.abs(c.y - mid) <= reach && c.x < f.bounds.x && c.x > from; }));
+        // v2.2.0: only arrows pointing sideways – a down arrow of another branch that passes this row is not its way in
+        rowArrows.set(f.id, arrows.filter(t => { const c = ac(t); return Math.abs(((Number(t.rotation) || 0) % 180)) < 1 && Math.abs(c.y - mid) <= reach && c.x < f.bounds.x && c.x > from; }));
     }
     const inRows = new Set([...rowArrows.values()].flat().map(t => t.id));
     floors.forEach((f, i) => {
@@ -436,6 +437,28 @@ function targetCombat() {
     return here.find(c => c.active && c.started) ?? here.find(c => c.active) ?? here.find(c => c.started) ?? here[0]
         ?? (sceneId ? undefined : game.combats?.viewed ?? game.combat ?? undefined);
 }
+/** v2.1.2: an encounter that only has NET tokens, or nobody. It never belongs to a scene: Foundry's server unlinks an
+ *  encounter as soon as a combatant of another scene joins it */
+function isLooseNetCombat(combat, netScene) {
+    return !!combat && !combat.scene && Array.from(combat.combatants ?? []).every(c => {
+        const scene = game.scenes?.get(c.sceneId ?? c.token?.parent?.id);
+        return !!scene && (scene.id === netScene?.id || isNetScene(scene));
+    });
+}
+/** v2.1.2: open the combat bar and move the NET windows that cover it out of its way */
+async function showCombatBar() {
+    await openCombatBar();
+    for (let i = 0; i < 10; i++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        const bar = ["dx-combat-bar", "pneuma-combat-bar"].map(id => document.getElementById(id)).find(b => b && !b.hidden && b.getBoundingClientRect().height > 0);
+        // a moment later the bar has its final size and place
+        if (!bar || i < 2)
+            continue;
+        for (const view of views.values())
+            view.makeRoomFor(bar.getBoundingClientRect());
+        return;
+    }
+}
 /** open a minimized combat bar on this client – Combat HUD dX if active, otherwise Pneuma's Combat Tools (fork or original) */
 async function openCombatBar() {
     for (const id of ["pneuma-combat-hud-dx", "pneuma-combattools"]) {
@@ -466,6 +489,8 @@ async function toggleIceCombat(token) {
         return void ui.notifications.info(`${doc.name} removed from combat.`);
     }
     let combat = targetCombat();
+    // the running NET encounter goes on (no second one)
+    combat ??= Array.from(game.combats ?? []).find(c => c.active && isLooseNetCombat(c, scene));
     if (!combat) {
         // no encounter yet: create one for the scene the GM is on (the meat-space scene of the Access Point)
         combat = await Combat.create({ scene: canvas.scene?.id ?? scene.id, active: true });
@@ -474,7 +499,7 @@ async function toggleIceCombat(token) {
         await combat.activate(); // the combat bar follows the active encounter of the scene
     await combat.createEmbeddedDocuments("Combatant", [{ tokenId: doc.id, sceneId: scene.id, actorId: doc.actorId, hidden: false }]); // visible for everyone
     ui.notifications.info(`${doc.name} added to combat${combat.scene ? ` (${combat.scene.name})` : ""}.`);
-    await openCombatBar().catch(error => console.warn(MODULE, "combat bar", error));
+    await showCombatBar().catch(error => console.warn(MODULE, "combat bar", error));
 }
 // ---------- GM: start positions ----------
 const START_FLAG = "netStart";
@@ -612,7 +637,7 @@ async function gmJackIn(request) {
         && (flagOf(t, `${RUN_FLAG}.source`) === source.uuid || source.actorLink && t.actorLink && t.actorId === source.actorId)).map(t => t.id);
     if (duplicates.length)
         await scene.deleteEmbeddedDocuments("Token", duplicates);
-    const run = { source: source.uuid, accessPoint: ap.uuid, user: user.id, stealth: request.stealth && goingQuiet() ? "establishing" : null, stealthSeen: null, iceMet: null };
+    const run = { source: source.uuid, accessPoint: ap.uuid, user: user.id, stealth: request.stealth && goingQuiet() ? "establishing" : null, stealthSeen: null, iceMet: null, since: Date.now() };
     if (existing) {
         // Same Access Point: continue on the current floor. Another Access Point: start at its entry floor.
         const same = flagOf(existing, `${RUN_FLAG}.accessPoint`) === ap.uuid;
@@ -951,6 +976,12 @@ async function chooseNetJournal(onChange) {
 const views = new Map();
 /** height of the GM button row in the NET window footer (row + gap, see .cprnet-netview-row.is-gm) */
 const GM_ROW = 30;
+const ACTIVE_COLOR = "#f2c14e";
+/** the chosen colour for the active token – set on the window itself, so it also holds in a popped-out window */
+function applyActiveColor(element) {
+    const color = foundry.utils.Color.from(game.settings.get(MODULE, "netActiveColor"));
+    element?.style.setProperty("--cprnet-active-color", color.valid ? color.css : ACTIVE_COLOR);
+}
 /** v2.1.0: a window of the new kind (ApplicationV2) – title bar with ⋮ menu, Copy UUID and Close like every V13 window */
 class NetView extends foundry.applications.api.ApplicationV2 {
     ap;
@@ -974,19 +1005,20 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         window: {
             resizable: true, minimizable: true,
             // the ⋮ menu (GM only – without entries V13 hides the button)
+            // actions named like in Foundry / Combat HUD dX: its "Window buttons" setting then has one row for all windows
             controls: [
-                { action: "showPlayers", icon: "fa-solid fa-users", label: "Show to Players", visible: () => !!game.user?.isGM },
-                { action: "closePlayers", icon: "fa-solid fa-users-slash", label: "Close for Players", visible: () => !!game.user?.isGM },
+                { action: "showPlayers", icon: "fa-solid fa-eye", label: "Show to Players", visible: () => !!game.user?.isGM },
+                { action: "dxCloseForPlayers", icon: "fa-solid fa-eye-slash", label: "Close for Players", visible: () => !!game.user?.isGM },
                 { action: "openScene", icon: "fa-solid fa-map", label: "Open Scene", visible: () => !!game.user?.isGM },
                 { action: "configureScene", icon: "fa-solid fa-gear", label: "Configure Scene", visible: () => !!game.user?.isGM },
             ],
         },
         actions: {
             showPlayers() { this.showToPlayers(); },
-            closePlayers() { this.closeForPlayers(); },
+            dxCloseForPlayers() { this.closeForPlayers(); },
             openScene() { void this.scene?.view(); },
             configureScene() { void this.scene?.sheet?.render(true); },
-            copySceneUuid: { handler: NetView.copySceneUuid, buttons: [0, 2] },
+            copyUuid: { handler: NetView.copySceneUuid, buttons: [0, 2] },
         },
     };
     get title() { return `NET — ${this.scene?.name ?? "?"}`; }
@@ -1016,6 +1048,8 @@ class NetView extends foundry.applications.api.ApplicationV2 {
     }
     /** the active token that moves floor by floor: a jacked-in Netrunner – for the GM also an NPC Netrunner of the architecture */
     activeRunner() { const a = this.active; return a && actsAsRunner(a) ? a : undefined; }
+    /** v2.1.2: the active token with a NET Actions counter – a Netrunner or a Demon */
+    activeCounter() { const a = this.active; return a && (actsAsRunner(a) || String(a.actor?.type) === "demon") ? a : undefined; }
     /** every token this user can make active, in reading order (Tab) */
     controllable() {
         return Array.from(this.scene?.tokens ?? []).filter(t => this.canControl(t)).sort((a, b) => (posX(a) - posX(b)) || (posY(a) - posY(b)));
@@ -1041,7 +1075,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         const frame = await super._renderFrame(options);
         if (game.user?.isGM) {
             const label = esc(game.i18n.localize("SHEETS.CopyUuid"));
-            this.window.close.insertAdjacentHTML("beforebegin", `<button type="button" class="header-control icon fa-solid fa-passport" data-action="copySceneUuid" data-tooltip="${label}" aria-label="${label}"></button>`);
+            this.window.close.insertAdjacentHTML("beforebegin", `<button type="button" class="header-control icon fa-solid fa-passport" data-action="copyUuid" data-tooltip="${label}" aria-label="${label}"></button>`);
         }
         return frame;
     }
@@ -1069,10 +1103,11 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         // do not apply right now are greyed out instead of disappearing, the status slot keeps its width.
         const gm = !!game.user?.isGM, active = this.active, runner = active && actsAsRunner(active) ? active : undefined;
         const hint = ["Click a token: make it active (Tab: next)", "click a floor or use the arrow keys: move the active Netrunner", "right-click a token: actions", gm ? "right-click a floor: floor settings" : "", "double-click: sheet", "wheel: zoom · drag: pan"].filter(Boolean).join("\n");
-        const max = runner ? netActionsLimit(runner) : 0;
+        const counter = this.activeCounter(), max = counter ? netActionsLimit(counter) : 0;
+        const limitHint = counter && !runner ? "Demon: see its sheet" : "Interface 1–3: 2 · 4–6: 3 · 7–9: 4 · 10: 5";
         const off = runner ? "" : " disabled";
         // v1.10.5: option "NET Actions counter: GM only" – the players' buttons are greyed out
-        const actLocked = !gm && actionsGmOnly(), actOff = off || (actLocked ? " disabled" : "");
+        const actLocked = !gm && actionsGmOnly(), actOff = (counter ? "" : " disabled") || (actLocked ? " disabled" : "");
         const actTip = (t) => actLocked ? "Only the GM can change the NET Actions counter" : t;
         const canJackOut = !!runner && isRunnerToken(runner) && (gm || runner.isOwner);
         const glued = !!runner && !!glueOf(runner);
@@ -1080,8 +1115,8 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         <span class="cprnet-netview-active${active ? "" : " is-none"}" title="${active ? `Active: ${esc(active.name)} – left-click another token (or Tab) to switch` : "No active token – left-click a token (or press Tab)"}">${active ? `<img src="${esc(tokenImg(active))}" alt="">` : `<i class="fas fa-hand-pointer"></i>`}<span><small>Active</small>${active ? esc(active.name) : "–"}</span></span>
         <button type="button" data-net-step="-1" title="Previous floor"${off}><i class="fas fa-chevron-left"></i></button>
         <button type="button" data-net-step="1" title="Next floor"${off}><i class="fas fa-chevron-right"></i></button>
-        <span class="cprnet-netview-actions${max && netActionsOf(runner) > max ? " is-over" : ""}${runner ? "" : " is-off"}" title="${runner ? `${esc(runner.name)}: NET Actions used this round (Interface 1–3: 2 · 4–6: 3 · 7–9: 4 · 10: 5) – back to 0 at every new round` : "NET Actions – make a Netrunner active"}">
-          NET Actions <button type="button" data-net-act="-1" title="${actTip("One less")}"${actOff}><i class="fas fa-caret-down"></i></button><span data-net-act-value>${runner ? netActionsHTML(runner) : "–"}</span><button type="button" data-net-act="1" title="${actTip("One more")}"${actOff}><i class="fas fa-caret-up"></i></button><button type="button" data-net-act="reset" title="${actTip("Reset to 0")}"${actOff}><i class="fas fa-rotate-left"></i></button></span>
+        <span class="cprnet-netview-actions${max && netActionsOf(counter) > max ? " is-over" : ""}${counter ? "" : " is-off"}" title="${counter ? `${esc(counter.name)}: NET Actions used this round (${limitHint}) – back to 0 at every new round` : "NET Actions – make a Netrunner or a Demon active"}">
+          NET Actions <button type="button" data-net-act="-1" title="${actTip("One less")}"${actOff}><i class="fas fa-caret-down"></i></button><span data-net-act-value>${counter ? netActionsHTML(counter) : "–"}</span><button type="button" data-net-act="1" title="${actTip("One more")}"${actOff}><i class="fas fa-caret-up"></i></button><button type="button" data-net-act="reset" title="${actTip("Reset to 0")}"${actOff}><i class="fas fa-rotate-left"></i></button></span>
         <span class="cprnet-netview-status"><span class="cprnet-netview-stealth" data-net-stealth hidden></span><span class="cprnet-netview-nostatus" data-net-nostatus>no status</span></span>
         <span class="cprnet-netview-spacer"></span>
         <button type="button" class="cprnet-netview-icon" data-net-help title="${esc(hint)}" aria-label="Controls"><i class="fas fa-question"></i></button>
@@ -1134,7 +1169,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         jackButton?.addEventListener("click", () => { const r = this.activeRunner(); if (r && isRunnerToken(r))
             void this.jackOut(r, !!unsafeBox?.checked); });
         footer.querySelectorAll("[data-net-act]").forEach(button => button.addEventListener("click", () => {
-            const token = this.activeRunner();
+            const token = this.activeCounter();
             if (!token)
                 return;
             if (!game.user?.isGM && actionsGmOnly())
@@ -1194,13 +1229,15 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         game.socket.emit(CHANNEL, { netrun: "show", accessPoint: this.ap.uuid, gm: game.user.id });
         ui.notifications.info("NET architecture window opened for all players.");
     }
-    /** the players' windows of this architecture close – a player whose own Netrunner is jacked in here keeps it */
+    /** the players' windows of this architecture close, also those of jacked-in Netrunners – the run goes on, "Jack In" on
+     *  the Access Point opens the window again */
     closeForPlayers() {
         game.socket.emit(CHANNEL, { netrun: "hide", scene: this.data.scene, gm: game.user.id });
-        ui.notifications.info("NET architecture window closed for all players – jacked-in Netrunners keep theirs.");
+        ui.notifications.info("NET architecture window closed for all players.");
     }
     async _onRender(context, options) {
         await super._onRender(context, options);
+        applyActiveColor(this.element);
         const root = this.element;
         const stage = root.querySelector(".cprnet-netview-stage");
         const report = (error) => ui.notifications.error(String(error?.message ?? error));
@@ -1592,11 +1629,26 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         for (let i = 0; i < shown; i++)
             if (items[i].dropdown)
                 childIndex.set(i, (items[i].children ?? []).map(child => items.push(child) - 1));
+        // v2.1.2: programs in two groups – rezzed and derezzed; a click moves the row into the other group
+        const listHTML = (list) => {
+            if (!list.some(j => items[j].program))
+                return list.map(j => html(items[j], j)).join("");
+            const group = (label, on) => `<span class="cprnet-netview-menu-section">${label}</span><div class="cprnet-program-group" data-rezzed="${on ? 1 : 0}">${list.filter(j => !!items[j].active === on).map(j => html(items[j], j)).join("")}</div>`;
+            return group("Rezzed", true) + group("Derezzed", false);
+        };
+        /** puts a program's row into its group, alphabetically like at opening */
+        const intoGroup = (row, index) => {
+            const group = row.closest(".cprnet-netview-menu-dropdown-list")?.querySelector(`[data-rezzed="${items[index].active ? 1 : 0}"]`);
+            if (!group || row.parentElement === group)
+                return;
+            const after = [...group.children].find(other => { const j = Number(other.dataset.item); return (String(items[j].label).localeCompare(String(items[index].label)) || j - index) > 0; });
+            group.insertBefore(row, after ?? null);
+        };
         const html = (item, i) => item.separator ? `<hr>`
-            : item.dropdown ? `<div class="cprnet-netview-menu-dropdown${item.open ? " is-open" : ""}"><button type="button" class="cprnet-netview-menu-dropdown-toggle" data-dropdown title="${esc(item.title ?? "")}"><i class="fas ${item.icon}"></i> <span>${esc(item.label)}</span><i class="fas fa-caret-right cprnet-dropdown-caret"></i></button><div class="cprnet-netview-menu-dropdown-list"${item.open ? "" : " hidden"}>${childIndex.get(i).map(j => html(items[j], j)).join("")}</div></div>`
+            : item.dropdown ? `<div class="cprnet-netview-menu-dropdown${item.open ? " is-open" : ""}"><button type="button" class="cprnet-netview-menu-dropdown-toggle" data-dropdown title="${esc(item.title ?? "")}"><i class="fas ${item.icon}"></i> <span>${esc(item.label)}</span><i class="fas fa-caret-right cprnet-dropdown-caret"></i></button><div class="cprnet-netview-menu-dropdown-list"${item.open ? "" : " hidden"}>${listHTML(childIndex.get(i))}</div></div>`
             // a program: the switch rezzes / derezzes, the name opens the item
             : item.program ? `<button type="button" data-item="${i}" class="cprnet-program-row${item.active ? " active" : ""}${item.disabled ? " is-disabled" : ""}"${item.disabled ? " aria-disabled=\"true\"" : ""} title="${esc(item.title ?? "")}">`
-                // v1.10.1: the program's icon (rezzed: indented, see CSS), a padlock on it when locked; the name is no link any more
+                // v1.10.1: the program's icon, a padlock on it when locked; the name is no link any more
                 // v1.10.2: a click on the icon opens the item (the row still rezzes / derezzes)
                 + `<span class="cprnet-program-icon" data-open="${i}" role="link" tabindex="0" title="Open ${esc(item.label)}">${item.img ? `<img src="${esc(item.img)}" alt="">` : `<i class="fas ${item.icon}"></i>`}${item.locked ? `<i class="fas fa-lock cprnet-program-lock"></i>` : ""}</span>`
                 + `<span class="cprnet-program-name">${esc(item.label)}</span>${item.sub ? `<small>${esc(item.sub)}</small>` : ""}</button>`
@@ -1631,6 +1683,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         menu.innerHTML = `<strong>${esc(title)}</strong>${note ? `<small>${esc(note)}</small>` : ""}` + content;
         menu.addEventListener("contextmenu", e => e.preventDefault());
         const lastClick = new Map();
+        let lastSpot;
         const bind = (button) => button.addEventListener("click", e => {
             e.stopPropagation();
             const index = Number(button.dataset.item), item = items[index];
@@ -1645,7 +1698,11 @@ class NetView extends foundry.applications.api.ApplicationV2 {
             const now = performance.now();
             if (now - (lastClick.get(index) ?? -Infinity) < 500)
                 return;
+            // v2.1.2: the clicked row moved into the other group – the second click would hit the program now in its place
+            if (e.detail && lastSpot && now - lastSpot.now < 500 && Math.hypot(e.clientX - lastSpot.x, e.clientY - lastSpot.y) < 6)
+                return;
             lastClick.set(index, now);
+            lastSpot = { now, x: e.clientX, y: e.clientY };
             button.disabled = true;
             void Promise.resolve(item.run?.()).then(next => {
                 if (!menu.isConnected)
@@ -1657,6 +1714,10 @@ class NetView extends foundry.applications.api.ApplicationV2 {
                     const fresh = box.firstElementChild;
                     (button.closest(".cprnet-program-row") ?? button).replaceWith(fresh);
                     bindAll(fresh);
+                    if (next.program)
+                        intoGroup(fresh, index);
+                    if (!e.detail)
+                        fresh.focus({ preventScroll: true }); // keyboard: stay on this program
                 }
                 else
                     button.disabled = !!item.disabled;
@@ -1827,6 +1888,25 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         items.push(...runnerAttackItems(npc, runner, label, why || (isStealthed(runner) ? `${runner.name} is stealthed – search first` : "")));
         items.push({ separator: true, label: "", icon: "" }, this.combatItem(runner), this.revealItem(runner));
         this.showMenu(event, `${npc.name} → ${runner.name}`, items, report, why || (isStealthed(runner) ? `${runner.name} is stealthed` : "NPC Netrunner"));
+    }
+    /** moves the window off this screen area (the combat bar) – made smaller only where there is not enough room */
+    makeRoomFor(bar) {
+        const el = this.element;
+        if (!el?.isConnected || this.minimized || el.ownerDocument !== document)
+            return;
+        const win = el.getBoundingClientRect(), gap = 8;
+        if (win.right <= bar.left || win.left >= bar.right || win.bottom <= bar.top || win.top >= bar.bottom)
+            return;
+        const vw = window.innerWidth, vh = window.innerHeight, minW = Math.min(win.width, 560), minH = Math.min(win.height, 280);
+        const places = [[0, bar.bottom + gap, vw, vh], [0, 0, vw, bar.top - gap], [bar.right + gap, 0, vw, vh], [0, 0, bar.left - gap, vh]].map(([x1, y1, x2, y2]) => {
+            const width = Math.min(win.width, x2 - x1), height = Math.min(win.height, y2 - y1);
+            const left = Math.min(Math.max(win.left, x1), x2 - width), top = Math.min(Math.max(win.top, y1), y2 - height);
+            return { left, top, width, height, ok: width >= minW && height >= minH, lost: win.width - width + win.height - height, way: Math.hypot(left - win.left, top - win.top) };
+        }).filter(p => p.ok).sort((a, b) => a.lost - b.lost || a.way - b.way);
+        if (!places.length)
+            return;
+        const { left, top, width, height } = places[0];
+        this.setPosition({ left, top, ...(width < win.width ? { width } : {}), ...(height < win.height ? { height } : {}) });
     }
     /** GM: like Foundry's "Toggle Combat State" – this token (Netrunner or ICE) in / out of the current encounter */
     combatItem(token) {
@@ -2363,6 +2443,14 @@ export function registerAccessPoints() {
         hint: "Play NET architectures with the stealth rules of the Going Quiet DLC: Jack In normally or quietly (Stealth, 2 NET Actions), Evade Detection instead of Speed checks, Watchers can search, a Control Node breaks stealth.",
         scope: "world", config: true, type: Boolean, default: false, onChange: () => redrawScene(),
     });
+    // v2.1.2: the GM picks (for everyone) the colour of the frame around the active token (and of the "Active" chip)
+    game.settings.register(MODULE, "netActiveColor", {
+        name: "NET: active token colour",
+        hint: "Colour of the frame around the active token in the NET window and of the \"Active\" box below it – for everyone.",
+        scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: ACTIVE_COLOR }), default: ACTIVE_COLOR,
+        onChange: () => { for (const view of views.values())
+            applyActiveColor(view.element); },
+    });
     game.settings.register(MODULE, "netCountOnlyInCombat", {
         name: "NET: count only in combat",
         hint: "NET Actions and Sword / Banhammer uses are only counted while the Netrunner (its NET token or its body) is in a started combat. Off: they are always counted and go back to 0 every new round. Blocking when used up happens only in combat either way.",
@@ -2451,7 +2539,14 @@ export function registerAccessPoints() {
             box?.classList.toggle("is-over", !!max && netActionsOf(doc) > max);
         }
     });
-    // a new round: every Netrunner's NET Actions counter goes back to 0, a Vrizzbolt hit lowers the NET Actions of
+    Hooks.on("updateActor", (actor, changes) => {
+        if (String(actor.type) !== "demon" || foundry.utils.getProperty(changes ?? {}, "system.stats.actions") === undefined)
+            return;
+        for (const view of views.values())
+            if (view.active?.actor?.uuid === actor.uuid)
+                view.renderFooter();
+    });
+    // a new round: every Netrunner's (and Demon's) NET Actions counter goes back to 0, a Vrizzbolt hit lowers the NET Actions of
     // this (the next) turn, Superglue holds one round less (done by one GM)
     Hooks.on("updateCombat", (combat, changes) => {
         if (!("round" in (changes ?? {})) || !game.user?.isGM || primaryGM()?.id !== game.user?.id)
@@ -2528,9 +2623,6 @@ export function registerAccessPoints() {
             }
             if (packet.netrun === "hide") {
                 if (game.user?.isGM)
-                    return;
-                const tokens = Array.from(game.scenes?.get(packet.scene)?.tokens ?? []);
-                if (tokens.some(t => flagOf(t, RUN_FLAG) && t.isOwner))
                     return;
                 for (const view of [...views.values()])
                     if (view.data.scene === packet.scene)

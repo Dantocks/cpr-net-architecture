@@ -1,11 +1,11 @@
-# Easy Net Arch (Cyberpunk RED) v2.1.1
+# Easy Net Arch (Cyberpunk RED) v2.2.0
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
 ## ⚠️ You build the NET yourself
 This module brings the **tools** to run a NET Architecture – **not the NET content**. Before you can use it:
-1. **Create the NET scenes yourself** – one scene per NET Architecture.
+1. **Create the NET scenes yourself** – one scene per NET Architecture. The **NET Architect** (Scenes tab) builds them for you.
 2. **Move them into a scene folder named `Net`** – only scenes in that folder (or its subfolders) are recognised.
 3. **Place the Black ICE and Demon tokens on those scenes yourself.** The Black ICE / Demon actors are **not part of this module** – create them yourself in the Actors tab first.
 4. **Never place a Demon on Floor 1.**
@@ -20,10 +20,16 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 <img width="510" height="546" alt="Screenshot 2026-11-27 185309" src="https://github.com/user-attachments/assets/7b66e3f3-2c1c-48d7-b888-684f8cb1aa94" />
 
 ## Features
+- **NET Architect** (GM): button in the Scenes tab, or right-click the folder `Net` → **New NET Architecture**
+  - **Generate** rolls an architecture: floors, branches, Black ICE, Control Nodes, Files, a Demon (Imp, Efreet, Balron) and Root – roll again until you like it
+  - Then change **every floor and every branch by hand**: click a floor and pick from its menu – Password, File, Control Node, Root, a **specific Black ICE or Demon** from your Actors tab (image and token come with it), DV (6 / 8 / 10 / 12 or any value), **Create new branch**, swap, remove, a hidden GM note; actors can also be dragged onto a floor
+  - Rule hints while you build: no Demon on Floor 1, one Demon per floor and per six floors, at most three Black ICE per floor, branches crossing a floor
+  - **Build scene** creates the scene in the folder `Net` with the system's floor images (animated or still), floor types and DVs set and the tokens above their floors (hidden from players)
+  - The Black ICE / Demon actors still come from your Actors tab
 - Turns any token into an **Access Point** – configure it, lock/release it for players
 - **Jack In / Jack Out** from the token's right-click menu – your Netrunner stays selected
 - **NET window** showing the architecture: floors, branches, passages, Black ICE and Demons
-- **⋮ menu** in the title bar of the NET window (GM): **Show to Players**, **Close for Players** (jacked-in players keep their window), **Open Scene**, **Configure Scene** – plus Copy UUID of the NET scene
+- **⋮ menu** in the title bar of the NET window (GM): **Show to Players**, **Close for Players** (the runs go on – Jack In on the Access Point reopens the window), **Open Scene**, **Configure Scene** – plus Copy UUID of the NET scene
 - **Reveal everything** (GM) shows all floors, arrows, Black ICE and Demons – hidden drawings (your notes in the scene) stay hidden
 - Runners only see the floors they have already reached
 - All **NET actions** with chat cards and the system's own dice (Dice So Nice works)
@@ -36,6 +42,7 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - **Unplug all Netrunners** (GM): every Netrunner jacks out with its Jack Out summary, other player tokens are removed – only Black ICE and Demons stay
 - **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo)
 - **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, ↺ to reset to 0, back to 0 every new round
+  - **Demons** have the counter too (maximum: NET Actions on their sheet) – their attack and their search count 1 each, what they do with Control Nodes is added by hand
 - **NET Actions counter GM only** (option, on by default): only the GM changes the counter by hand – players see ▲ / ▼ / ↺ greyed out; automatic counting is not affected
 - **Going Quiet** and optional automatic **Lying in Wait**
 - **Going Quiet, hidden GM rolls** (option): names & rolls hidden (default), also the number of Watchers hidden, or all open – players see their own roll and whether they stay undetected
@@ -45,10 +52,11 @@ This module brings the **tools** to run a NET Architecture – **not the NET con
 - **Armor** (Defender) lowers all brain damage by 4 – also from Black ICE and the Unsafe Jack Out card
 - **Programs once per Netrun** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In or "Reset Net Arch" – players can't rez them, the GM is asked
 - **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the program's icon to open it – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
-  - each program shows its own icon (a small padlock when locked); rezzed programs are indented and listed first
+  - each program shows its own icon (a small padlock when locked); rezzed and derezzed programs are listed in two groups, a click moves the program into the other one
   - short info line: REZ as current/max (e.g. `REZ 4/7` when damaged) and `used` / `destroyed` for locked programs – DEF and details in the hover text
 - **Range to the Access Point** (option: 6 m, 8 m or off): no Jack In out of range; if the body leaves the range during a run, the GM gets an "Out of range" card with Unsafe Jack Out
 - **Open NET view** on the Access Point (eye icon) – Jack In again simply reopens the running window
+- **Active token colour** (option, set by the GM for everyone): colour of the frame around the active token in the NET window
 - Player moves in the NET go through the GM's client – Combat Tools' movement mode never blocks them
 - Link a journal with your NET rules for quick reference
 - Live sync – GM and players see the same state
@@ -62,7 +70,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.1.1.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.1.2.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

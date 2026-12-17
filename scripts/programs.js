@@ -38,7 +38,7 @@ function programEntry(token, p, justUsed = false) {
     const lock = !on ? programLock(token, p.id) ?? (justUsed ? "used" : undefined) : undefined, gm = !!game.user?.isGM;
     const why = lock ? lockText(p.name, lock) : "";
     // v1.10.3: short line – only REZ (current, "/max" when damaged); DEF and the full state are in the hover text.
-    // The icon, highlight and indent already show rezzed / derezzed; only "used" / "destroyed" are named.
+    // The group and highlight already show rezzed / derezzed; only "used" / "destroyed" are named.
     const rezMax = Number(p.system?.rez?.max), rezShort = Number.isFinite(rez) ? `REZ ${rez}/${Number.isFinite(rezMax) && rezMax > 0 ? rezMax : rez}` : "";   // v1.10.4: always current/max
     const state = lock ? (/^destroyed/.test(lock) ? "destroyed" : "used") : "";
     return { label: p.name, sub: [rezShort, state].filter(Boolean).join(" · "),
@@ -81,21 +81,30 @@ export async function toggleProgram(token, id) {
         return;
     if (!(await canSpendNetActions(token, 1, `${on ? "Rez" : "Derez"} ${program.name}`)))
         return;
-    await program.update({ "system.isRezzed": on }, { cprnetCounted: true, cprnetLockOk: !!lock });
+    // v2.1.2: cprnetRun – the run this click belongs to (the same Netrunner may still stand in another architecture);
+    // nothing is counted or reported when the update did not go through
+    if (!await program.update({ "system.isRezzed": on }, { cprnetCounted: true, cprnetLockOk: !!lock, cprnetRun: token.uuid }))
+        return;
     await spendNetActions(token, 1);
     ui.notifications.info(`${token.name}: ${program.name} ${on ? "rezzed" : "derezzed"} ${actionNote(token)}.`);
 }
-/** the NET token an actor runs with right now (jacked in) */
-function runningToken(actor) {
+/** the NET token an actor runs with right now (jacked in). uuid: the token the change came from (right-click menu) – only
+ *  its run counts. Otherwise (sheet, effects) the latest Jack In: a Netrunner may still stand in an older architecture. */
+function runningToken(actor, uuid) {
     if (!actor)
         return undefined;
+    const runOf = (t) => foundry.utils.getProperty(t ?? {}, `flags.${MODULE}.${RUN_FLAG}`);
+    const from = uuid ? fromUuidSync(uuid) : undefined;
+    if (from)
+        return runOf(from) ? from : undefined;
     if (actor.isToken)
-        return foundry.utils.getProperty(actor.token, `flags.${MODULE}.${RUN_FLAG}`) ? actor.token : undefined;
+        return runOf(actor.token) ? actor.token : undefined;
+    let latest;
     for (const scene of game.scenes ?? [])
         for (const t of scene.tokens ?? [])
-            if (t.actorLink && t.actorId === actor.id && foundry.utils.getProperty(t, `flags.${MODULE}.${RUN_FLAG}`))
-                return t;
-    return undefined;
+            if (t.actorLink && t.actorId === actor.id && runOf(t) && (!latest || (Number(runOf(t).since) || 0) > (Number(runOf(latest).since) || 0)))
+                latest = t;
+    return latest;
 }
 export function registerPrograms() {
     game.settings.register(MODULE, "netProgramLocks", {
@@ -109,7 +118,7 @@ export function registerPrograms() {
             return;
         if (foundry.utils.getProperty(changes ?? {}, "system.isRezzed") !== true || item.system?.isRezzed)
             return;
-        const token = runningToken(item.parent), lock = programLock(token, item.id);
+        const token = runningToken(item.parent, options?.cprnetRun), lock = programLock(token, item.id);
         if (!lock)
             return;
         if (!game.user?.isGM) {
@@ -127,7 +136,7 @@ export function registerPrograms() {
         const next = foundry.utils.getProperty(changes ?? {}, "system.isRezzed");
         if (next === undefined)
             return;
-        const token = runningToken(item.parent);
+        const token = runningToken(item.parent, options?.cprnetRun);
         if (!token)
             return;
         const lock = programLock(token, item.id);
@@ -143,7 +152,7 @@ export function registerPrograms() {
         const next = foundry.utils.getProperty(changes ?? {}, "system.isRezzed");
         if (next === undefined || !!next === !!item.system?.isRezzed)
             return;
-        const token = runningToken(item.parent);
+        const token = runningToken(item.parent, options?.cprnetRun);
         if (!token)
             return;
         const max = netActionsLimit(token), used = netActionsOf(token);

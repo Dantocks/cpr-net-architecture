@@ -143,10 +143,10 @@
 .cprnet-manual-card .cprnet-group-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:6px 8px; }
 :root {
   --cprnet-chat-button-background: var(--color-bg-option, #e3e3df);
-  --cprnet-chat-button-color: var(--color-text-primary, #242829);
+  --cprnet-chat-button-color: #242829;
   --cprnet-chat-button-border: var(--color-border-dark-tertiary, #777);
   --cprnet-chat-button-hover-background: var(--color-bg-option, #e3e3df);
-  --cprnet-chat-button-hover-color: var(--color-text-primary, #242829);
+  --cprnet-chat-button-hover-color: #242829;
   --cprnet-chat-button-focus: #398b91;
   --cprnet-chat-button-selected: #303030;
   --cprnet-chat-button-selected-border: #b52020;
@@ -297,7 +297,7 @@
 .cprnet-netview .cprnet-netview-menu { position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 3px; min-width: 170px; padding: 6px;
   background: #071820; border: 1px solid #64f1df; box-shadow: 0 0 12px #000; color: #b8efeb; }
 .cprnet-netview .cprnet-netview-menu strong { font-size: 12px; padding: 0 2px 3px; border-bottom: 1px solid #487a82; }
-.cprnet-netview .cprnet-netview-menu button { text-align: left; line-height: 24px; padding: 0 6px; }
+.cprnet-netview .cprnet-netview-menu button { text-align: left; justify-content: flex-start; line-height: 24px; padding: 0 6px; }
 .cprnet-netview .cprnet-netview-footer { flex-wrap: wrap; }
 .cprnet-netview .cprnet-netview-hint { min-width: 220px; }
 .cprnet-netview .cprnet-netview-backdrop { position: absolute; inset: 0; background: center / cover no-repeat; pointer-events: none; }
@@ -359,7 +359,7 @@
 .cprnet-net-card .cprnet-macro-list .is-picked { font-weight: bold; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row { display: flex; gap: 3px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row > button { flex: 1 1 0; min-width: 0; white-space: nowrap; }
-.cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row > button { text-align: center; }
+.cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row > button { text-align: center; justify-content: center; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-matrix { display: grid; grid-template-columns: auto repeat(3, minmax(56px, 1fr)); align-items: center; gap: 3px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row.is-matrix { display: contents; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-row.is-matrix > button { padding: 0 6px; }
@@ -421,12 +421,12 @@
 
 /* ---------- v1.5.0: active token, keyboard focus, menus ---------- */
 /* drawn in scene units – the view scales it like the token */
-.cprnet-netview .cprnet-netview-token.is-active { outline: 8px solid #f2c14e; outline-offset: 6px; border-radius: 8px; box-shadow: 0 0 40px 12px #f2c14e99; z-index: 3; }
-.cprnet-netview .cprnet-netview-token.is-active::after { content: ""; position: absolute; inset: -22px; border-radius: 12px; border: 4px solid #f2c14e; animation: cprnet-active-pulse 1.6s ease-in-out infinite; pointer-events: none; }
+.cprnet-netview .cprnet-netview-token.is-active { outline: 8px solid var(--cprnet-active-color, #f2c14e); outline-offset: 6px; border-radius: 8px; box-shadow: 0 0 40px 12px color-mix(in srgb, var(--cprnet-active-color, #f2c14e) 60%, transparent); z-index: 3; }
+.cprnet-netview .cprnet-netview-token.is-active::after { content: ""; position: absolute; inset: -22px; border-radius: 12px; border: 4px solid var(--cprnet-active-color, #f2c14e); animation: cprnet-active-pulse 1.6s ease-in-out infinite; pointer-events: none; }
 @keyframes cprnet-active-pulse { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 .cprnet-netview .cprnet-netview-token.is-controllable { cursor: pointer; }
 /* the footer chip: who acts in this window */
-.cprnet-netview .cprnet-netview-active { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 2px; border: 1px solid #f2c14e; border-radius: 3px; color: #ffe39a; font-weight: 700; white-space: nowrap; max-width: 180px; }
+.cprnet-netview .cprnet-netview-active { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 2px; border: 1px solid var(--cprnet-active-color, #f2c14e); border-radius: 3px; color: color-mix(in srgb, var(--cprnet-active-color, #f2c14e) 60%, #fff); font-weight: 700; white-space: nowrap; max-width: 180px; }
 .cprnet-netview .cprnet-netview-active img { width: 22px; height: 22px; object-fit: cover; border: none; border-radius: 2px; }
 .cprnet-netview .cprnet-netview-active > span { display: flex; flex-direction: column; line-height: 1; overflow: hidden; text-overflow: ellipsis; }
 .cprnet-netview .cprnet-netview-active small { font-size: 9px; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
@@ -467,11 +467,8 @@
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list[hidden] { display: none; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list > button { margin-left: 10px; display: flex; align-items: baseline; gap: 6px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list > button small { margin-left: auto; padding: 0; white-space: nowrap; }
-.cprnet-netview .cprnet-netview-menu .cprnet-program-row { margin-left: 10px; display: flex; align-items: center; gap: 6px; transition: margin-left 120ms ease-out; }
-/* v1.10.1: rezzed programs sit a bit further in (besides the highlight) */
-/* v1.10.4: the row gets narrower when indented (it stays inside the menu – REZ stays visible) */
+.cprnet-netview .cprnet-netview-menu .cprnet-program-row { margin-left: 10px; display: flex; align-items: center; gap: 6px; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-row { box-sizing: border-box; width: calc(100% - 10px); min-width: 0; }
-.cprnet-netview .cprnet-netview-menu .cprnet-program-row.active { margin-left: 24px; width: calc(100% - 24px); }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-row small { flex: none; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-icon { cursor: pointer; border-radius: 3px; position: relative; flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
 .cprnet-netview .cprnet-netview-menu .cprnet-program-icon img { width: 20px; height: 20px; border: 0; object-fit: contain; filter: grayscale(.6) brightness(.85); }
@@ -513,3 +510,87 @@
 .cprnet-dialog .dialog-buttons button.default { border-color: #64f1df; }
 /* v2.1.0: V13 draws the checkbox as an icon of its own size (new windows: 20 px) – it fits the 14 px box again */
 .cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe input::before, .cprnet-netview .cprnet-netview-footer .cprnet-netview-unsafe input::after { font-size: 14px; }
+/* v2.1.2: programs in two groups (rezzed / derezzed) – all rows equally wide */
+.cprnet-netview .cprnet-netview-menu .cprnet-program-group { display: flex; flex-direction: column; gap: 3px; }
+.cprnet-netview .cprnet-netview-menu .cprnet-program-group:empty::before { content: "–"; margin-left: 14px; font-size: 12px; line-height: 16px; opacity: .6; }
+.cprnet-netview .cprnet-netview-menu .cprnet-netview-menu-dropdown-list > .cprnet-netview-menu-section { margin-left: 10px; }
+.cprnet-netview .window-content .cprnet-netview-menu button.cprnet-program-row.active { background: #174a50; border-color: #64f1df; color: #fff; }
+
+/* v2.1.2: buttons on chat cards take the card theme's colours (Pneuma's Visual Tools / Combat Tools), else the module's own */
+.chat-message .cprnet-chat-button {
+  --cprnet-chat-button-background: var(--pneuma-chat-button-background, var(--color-bg-option, #e3e3df));
+  --cprnet-chat-button-color: var(--pneuma-chat-button-color, #242829);
+  --cprnet-chat-button-border: var(--pneuma-chat-button-border, var(--color-border-dark-tertiary, #777));
+  --cprnet-chat-button-hover-background: var(--pneuma-chat-button-hover-background, var(--color-bg-option, #e3e3df));
+  --cprnet-chat-button-hover-color: var(--pneuma-chat-button-hover-color, #242829);
+  --cprnet-chat-button-focus: var(--pneuma-chat-button-focus, #398b91);
+  --cprnet-chat-button-selected: var(--pneuma-chat-button-selected, #303030);
+  --cprnet-chat-button-selected-border: var(--pneuma-chat-button-selected-border, #b52020);
+  --cprnet-chat-button-selected-color: var(--pneuma-chat-button-selected-color, #fff);
+  --cprnet-chat-button-recovery-border: var(--pneuma-chat-button-recovery-border, #a86b13);
+  --cprnet-chat-button-cancel-border: var(--pneuma-chat-button-cancel-border, #b52020);
+  --cprnet-chat-button-icon-background: var(--pneuma-chat-button-icon-background, #333);
+  --cprnet-chat-button-icon-color: var(--pneuma-chat-button-icon-color, #eee);
+  --cprnet-chat-button-icon-border: var(--pneuma-chat-button-icon-border, #111);
+  --cprnet-chat-button-spinner-track: var(--pneuma-chat-button-spinner-track, #888);
+  --cprnet-chat-button-spinner-color: var(--pneuma-chat-button-spinner-color, #222);
+  --cprnet-chat-button-gm-background: var(--pneuma-chat-button-gm-background, var(--cprnet-chat-button-background));
+  --cprnet-chat-button-gm-color: var(--pneuma-chat-button-gm-color, #111111);
+  --cprnet-chat-button-gm-border: var(--pneuma-chat-button-gm-border, #c43b3b);
+  --cprnet-chat-button-gm-hover-background: var(--pneuma-chat-button-gm-hover-background, #292929);
+  --cprnet-chat-button-gm-hover-color: var(--pneuma-chat-button-gm-hover-color, #eeeeee);
+}
+
+/* v2.2.0: NET Architect */
+.cprnet-architect .window-content { padding: 0; background: #050c12; color: #d7f3ef; overflow: hidden; }
+.cprnet-architect .cprnet-arch-body { display: flex; flex-direction: column; height: 100%; width: 100%; min-width: 0; min-height: 0; font-size: 13px; }
+.cprnet-architect section { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; border-bottom: 1px solid #1d3a40; }
+.cprnet-architect section label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cprnet-architect section input[type="number"] { width: 3.4em; }
+.cprnet-architect .cprnet-arch-name input { width: 16em; }
+.cprnet-architect .cprnet-arch-check input { margin: 0; }
+.cprnet-architect button { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; box-shadow: none; line-height: 1.6; width: auto; }
+.cprnet-architect button:hover { border-color: #64f1df; box-shadow: 0 0 6px #64f1df88; }
+.cprnet-architect .cprnet-arch-gen button[data-arch="generate"] { margin-left: auto; }
+.cprnet-architect .cprnet-arch-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.cprnet-architect .cprnet-arch-grid { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.cprnet-architect .cprnet-arch-row { display: grid; gap: 0 10px; align-items: center; min-height: 64px; }
+.cprnet-architect .cprnet-arch-rowlabel { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: bold; color: #64f1df; }
+.cprnet-architect .cprnet-arch-rowlabel button { padding: 0 3px; line-height: 1.2; font-size: 10px; }
+.cprnet-architect .cprnet-arch-from { color: #7d9ea3; font-size: 12px; text-align: right; }
+.cprnet-architect .cprnet-arch-floor { position: relative; height: 64px; border: 1px solid #487a82; border-radius: 4px; padding: 3px 5px; background: #0c1d23; cursor: pointer; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.cprnet-architect .cprnet-arch-floor::before { content: "→"; position: absolute; left: -12px; color: #487a82; }
+.cprnet-architect .cprnet-arch-floor strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cprnet-architect .cprnet-arch-floor small { color: #9cc; font-size: 11px; }
+.cprnet-architect .cprnet-arch-floor em { font-size: 10px; color: #ffd27a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.cprnet-architect .cprnet-arch-pos { position: absolute; top: 1px; right: 4px; font-size: 10px; color: #7d9ea3; }
+.cprnet-architect .cprnet-arch-floor.is-password { border-color: #b88a2a; background: #241b08; }
+.cprnet-architect .cprnet-arch-floor.is-file { border-color: #5f9a2c; background: #13200a; }
+.cprnet-architect .cprnet-arch-floor.is-control { border-color: #2aa3a0; background: #082221; }
+.cprnet-architect .cprnet-arch-floor.is-ice, .cprnet-architect .cprnet-arch-floor.is-demon { border-color: #c43b3b; background: #2a0c0c; }
+.cprnet-architect .cprnet-arch-floor.is-root { border-color: #3d79c4; background: #0b1730; }
+.cprnet-architect .cprnet-arch-floor.is-selected { outline: 2px solid var(--cprnet-active-color, #f2c14e); outline-offset: 1px; }
+.cprnet-architect .cprnet-arch-add { height: 40px; width: 40px; justify-self: start; }
+.cprnet-architect .cprnet-arch-tip { color: #7d9ea3; font-size: 12px; margin: 4px 0 0; }
+.cprnet-architect .cprnet-arch-dv { display: flex; align-items: center; gap: 4px; }
+.cprnet-architect .cprnet-arch-dv button { padding: 0 5px; }
+.cprnet-architect .cprnet-arch-dv button.is-on { border-color: var(--cprnet-active-color, #f2c14e); color: #fff; }
+.cprnet-architect .cprnet-arch-dv input { width: 3.4em; }
+.cprnet-architect .cprnet-arch-tokens { display: flex; flex-direction: column; gap: 3px; }
+.cprnet-architect .cprnet-arch-token { display: flex; justify-content: space-between; align-items: center; background: #10272f; border-radius: 3px; padding: 1px 4px; }
+.cprnet-architect .cprnet-arch-token button { padding: 0 4px; line-height: 1.2; }
+.cprnet-architect .cprnet-arch-foot { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid #1d3a40; }
+.cprnet-architect .cprnet-arch-hints { flex: 1 1 auto; color: #7fd9a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cprnet-architect .cprnet-arch-hints.has-hints { color: #ffb347; }
+.cprnet-arch-open { flex: 0 0 100%; }
+.cprnet-architect .cprnet-arch-menu { position: absolute; z-index: 5; width: 220px; max-height: calc(100% - 8px); overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 6px; background: #0a171c; border: 1px solid #64f1df; border-radius: 4px; box-shadow: 0 4px 14px #000c; }
+.cprnet-architect .cprnet-arch-menu header { display: flex; justify-content: space-between; align-items: center; color: #64f1df; padding: 0 2px 2px; }
+.cprnet-architect .cprnet-arch-menu header button { padding: 0 5px; line-height: 1.3; }
+.cprnet-architect .cprnet-arch-menu > button, .cprnet-architect .cprnet-arch-sublist button { text-align: left; justify-content: flex-start; display: flex; align-items: center; gap: 6px; }
+.cprnet-architect .cprnet-arch-menu button.is-on { border-color: var(--cprnet-active-color, #f2c14e); color: #fff; }
+.cprnet-architect .cprnet-arch-menu .cprnet-arch-caret { margin-left: auto; }
+.cprnet-architect .cprnet-arch-sublist { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; }
+.cprnet-architect .cprnet-arch-sublist small { color: #7d9ea3; }
+.cprnet-architect .cprnet-arch-menu hr { width: 100%; margin: 3px 0; border-color: #1d3a40; }
+.cprnet-architect .cprnet-arch-menu .cprnet-arch-tools { display: flex; gap: 4px; }
+.cprnet-architect .cprnet-arch-menu .cprnet-arch-tools button:last-child { flex: 1; }

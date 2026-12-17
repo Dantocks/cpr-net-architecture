@@ -120,8 +120,11 @@ export function countsNow(token) {
     catch { /* not registered yet */ }
     return !only || !!combatOf(token);
 }
-/** NET Actions per Turn by Interface rank (Core p. 199): 1–3 → 2, 4–6 → 3, 7–9 → 4, 10 → 5 (0 = no Interface) */
+/** NET Actions per Turn by Interface rank (Core p. 199): 1–3 → 2, 4–6 → 3, 7–9 → 4, 10 → 5 (0 = no Interface) –
+ *  a Demon has its own number on its sheet */
 export function netActionsMax(actor) {
+    if (String(actor?.type) === "demon")
+        return Math.max(0, Number(actor.system?.stats?.actions) || 0);
     const roles = actor?.itemTypes?.role ?? [];
     const role = roles.find((r) => r.id === actor?.system?.roleInfo?.activeNetRole) ?? roles.find((r) => /netrunner/i.test(String(r.name)));
     const rank = Number(role?.system?.rank ?? 0) || 0;
@@ -134,7 +137,7 @@ export const netActionsPenaltyOf = (doc) => foundry.utils.getProperty(doc, `flag
 export function netActionsLimit(doc) {
     const base = netActionsMax(doc?.actor);
     const penalty = Number(netActionsPenaltyOf(doc).active ?? 0) || 0;
-    return base && penalty ? Math.max(2, base - penalty) : base;
+    return base && penalty ? Math.min(base, Math.max(2, base - penalty)) : base;
 }
 export const netActionsOf = (doc) => Math.max(0, Number(foundry.utils.getProperty(doc, `flags.${MODULE}.${ACTIONS_FLAG}`) ?? 0) || 0);
 /** before a NET Action: enough left this round? Only while a combat is running (outside one there are no turns).
