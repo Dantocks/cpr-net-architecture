@@ -3,14 +3,23 @@
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
-## ⚠️ Before you start
-This module brings the **tools** to run a NET Architecture – **not the NET content**:
-- **Black ICE and Demon actors are not part of this module.** Create them yourself in the Actors tab first (e.g. Hellhound, Wisp, Efreet) – the NET Architect and the NET window use them.
-- **NET scenes live in a scene folder named `Net`** – only scenes in that folder (or its subfolders) are recognised.
+## How to build a NET Architecture
+**Before you start:** this module brings the **tools**, not the NET content. **Create your Black ICE and Demon actors in the Actors tab first** (e.g. Hellhound, Wisp, Efreet) – they are not part of this module.
 
-### Two ways to build a NET Architecture
-1. **NET Architect (new in v2.2.0):** click **NET Architect** in the Scenes tab (or right-click the folder `Net` → **New NET Architecture**). **Generate** an architecture or design it floor by floor, then **Build scene** – floors, branches, DVs and the Black ICE / Demon tokens are placed for you, and the scene lands in the folder `Net` (created if missing).
-2. **By hand:** create the scene yourself (e.g. with the system's NET Architecture item), move it into the folder `Net` and place the Black ICE and Demon tokens above their floors. **Never place a Demon on Floor 1.**
+1. Open the **Scenes** tab and click **NET Architect** (or right-click the folder `Net` → **New NET Architecture**).
+
+   <img alt="NET Architect button in the Scenes tab" src="docs/net-architect-button.png" width="360">
+
+2. Set the numbers – Floors, Branches, Black ICE, Control Nodes, Files, Demon, Root – and click **Generate**. Roll again until you like it.
+3. **Click a floor** to change it: Password, File, Control Node, Root, a specific **Black ICE** or **Demon** from your Actors tab (image and token come with it), DV, **Create new branch**, swap, remove, or a hidden GM note. You can also drag an actor from the Actors tab onto a floor.
+
+   <img alt="NET Architect window with the floor menu" src="docs/net-architect-window.png" width="800">
+
+4. Check the rule hints at the bottom (e.g. never a Demon on Floor 1), give it a name and choose the difficulty.
+5. Click **Build scene**. The scene lands in the folder `Net` (created if missing) with floors, branches, DVs and the Black ICE / Demon tokens above their floors, hidden from players.
+6. On your battlemap, right-click any token → make it an **Access Point** for that scene. Your Netrunners jack in there.
+
+**By hand:** you can still build the scene yourself (e.g. with the system's NET Architecture item). Only scenes in a folder named `Net` (or its subfolders) are recognised. Place the Black ICE and Demon tokens above their floors and **never place a Demon on Floor 1**.
 
 <img width="590" height="834" alt="image" src="https://github.com/user-attachments/assets/5a17183b-4070-479c-aa8e-f2aa9b631cb9" />
 <img width="1082" height="667" alt="image" src="https://github.com/user-attachments/assets/e3f24737-e17d-45ef-8dfe-ffab52d29ba3" />
