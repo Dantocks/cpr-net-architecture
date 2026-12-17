@@ -3,12 +3,14 @@
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
-## ⚠️ You build the NET yourself
-This module brings the **tools** to run a NET Architecture – **not the NET content**. Before you can use it:
-1. **Create the NET scenes yourself** – one scene per NET Architecture. The **NET Architect** (Scenes tab) builds them for you.
-2. **Move them into a scene folder named `Net`** – only scenes in that folder (or its subfolders) are recognised.
-3. **Place the Black ICE and Demon tokens on those scenes yourself.** The Black ICE / Demon actors are **not part of this module** – create them yourself in the Actors tab first.
-4. **Never place a Demon on Floor 1.**
+## ⚠️ Before you start
+This module brings the **tools** to run a NET Architecture – **not the NET content**:
+- **Black ICE and Demon actors are not part of this module.** Create them yourself in the Actors tab first (e.g. Hellhound, Wisp, Efreet) – the NET Architect and the NET window use them.
+- **NET scenes live in a scene folder named `Net`** – only scenes in that folder (or its subfolders) are recognised.
+
+### Two ways to build a NET Architecture
+1. **NET Architect (new in v2.2.0):** click **NET Architect** in the Scenes tab (or right-click the folder `Net` → **New NET Architecture**). **Generate** an architecture or design it floor by floor, then **Build scene** – floors, branches, DVs and the Black ICE / Demon tokens are placed for you, and the scene lands in the folder `Net` (created if missing).
+2. **By hand:** create the scene yourself (e.g. with the system's NET Architecture item), move it into the folder `Net` and place the Black ICE and Demon tokens above their floors. **Never place a Demon on Floor 1.**
 
 <img width="590" height="834" alt="image" src="https://github.com/user-attachments/assets/5a17183b-4070-479c-aa8e-f2aa9b631cb9" />
 <img width="1082" height="667" alt="image" src="https://github.com/user-attachments/assets/e3f24737-e17d-45ef-8dfe-ffab52d29ba3" />
