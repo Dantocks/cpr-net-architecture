@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.2.1
+# Easy Net Arch (Cyberpunk RED) v2.2.2
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -19,7 +19,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 
 2. Set the numbers – Floors, Branches, Black ICE, Control Nodes, Files, Demon, Root – and click **Generate**. Roll again until you like it. Tick **Demon floor** to give the Demon a floor of its own instead of a Control Node.
 3. **Right-click a floor** to change it: Password, File, Control Node, Root, a specific **Black ICE** or **Demon** from your Actors tab (image and token come with it), DV, **Create new branch**, swap, remove, or a hidden GM note. You can also drag an actor from the Actors tab onto a floor.
-   - **Drag a floor** to move it – within its row, into another one, or **below the rows to start a new branch** there. A branch moves along with the floor it starts behind.
+   - **Drag a floor** anywhere – onto another floor to insert it there, or to a free place: it stays in that row and column and continues the floor on its left, or **starts a new branch** behind the floor above. Several separate branches can share one row. A branch moves along with the floor it starts behind.
    - **A Demon** sits on a Control Node or has a floor of its own: when you pick one, the module asks whether to replace the floor with a Demon floor or to put the Demon on a Control Node.
 
    <img alt="NET Architect window with the floor menu" src="docs/net-architect-window.png" width="800">
@@ -41,9 +41,9 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **NET Architect** (GM): button in the Scenes tab, or right-click the folder `Net` → **New NET Architecture**
   - **Generate** rolls an architecture: floors, branches, Black ICE, Control Nodes, Files, a Demon (Imp, Efreet, Balron) and Root – roll again until you like it; Passwords and Black ICE of the same type don't follow each other as long as there are enough other floors
   - Then change **every floor and every branch by hand**: right-click a floor and pick from its menu – Password, File, Control Node, Root, a **specific Black ICE or Demon** from your Actors tab (image and token come with it), DV (6 / 8 / 10 / 12 or any value), **Create new branch**, swap, remove, a hidden GM note; actors can also be dragged onto a floor
-  - **Move floors by drag & drop**, within a row, into another one or below the rows as a new branch – branches stay on their floor
+  - **Move floors by drag & drop** to any place – a free one starts a new branch there, several branches can share one row, branches stay on their floor
   - **Demons** sit on a Control Node or get a floor of their own – you are asked when you pick one, the generator has the checkbox **Demon floor**
-  - Rule hints while you build: no Demon on Floor 1, one Demon per floor and per six floors, at most three Black ICE per floor, branches crossing a floor
+  - Rule hints while you build: no Demon on Floor 1, one Demon per floor and per six floors, at most three Black ICE per floor
   - **Build scene** creates the scene in the folder `Net` with the system's floor images (animated or still), floor types and DVs set and the tokens above their floors (hidden from players)
   - The Black ICE / Demon actors still come from your Actors tab
 - Turns any token into an **Access Point** – configure it, lock/release it for players
@@ -90,7 +90,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.2.1.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.2.2.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

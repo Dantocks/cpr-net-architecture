@@ -555,9 +555,10 @@
 .cprnet-architect .cprnet-arch-main { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .cprnet-architect .cprnet-arch-grid { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
 .cprnet-architect .cprnet-arch-row { display: grid; gap: 0 10px; align-items: center; min-height: 64px; }
+.cprnet-architect .cprnet-arch-row > * { grid-row: 1; }
 .cprnet-architect .cprnet-arch-rowlabel { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: bold; color: #64f1df; }
 .cprnet-architect .cprnet-arch-rowlabel button { padding: 0 3px; line-height: 1.2; font-size: 10px; }
-.cprnet-architect .cprnet-arch-from { color: #7d9ea3; font-size: 12px; text-align: right; }
+.cprnet-architect .cprnet-arch-from { color: #7d9ea3; font-size: 12px; text-align: right; pointer-events: none; }
 .cprnet-architect .cprnet-arch-floor { position: relative; height: 64px; border: 1px solid #487a82; border-radius: 4px; padding: 3px 5px; background: #0c1d23; cursor: grab; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
 .cprnet-architect .cprnet-arch-floor::before { content: "→"; position: absolute; left: -12px; color: #487a82; }
 .cprnet-architect .cprnet-arch-floor strong { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -596,7 +597,5 @@
 .cprnet-architect .cprnet-arch-menu .cprnet-arch-tools button:last-child { flex: 1; }
 .cprnet-architect .cprnet-arch-floor.is-dragging { opacity: 0.4; }
 .cprnet-architect .cprnet-arch-floor.is-drop-left { box-shadow: -6px 0 0 -1px var(--cprnet-active-color, #f2c14e); }
-.cprnet-architect .cprnet-arch-add.is-drop-end { box-shadow: -6px 0 0 -1px var(--cprnet-active-color, #f2c14e); border-color: var(--cprnet-active-color, #f2c14e); }
-.cprnet-architect .cprnet-arch-newrow { display: grid; gap: 0 10px; align-items: center; min-height: 64px; visibility: hidden; }
-.cprnet-architect .cprnet-arch-newrow.is-on { visibility: visible; }
-.cprnet-architect .cprnet-arch-ghost { height: 64px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--cprnet-active-color, #f2c14e); border: 1px dashed var(--cprnet-active-color, #f2c14e); border-radius: 4px; }
+.cprnet-architect .cprnet-arch-ghost { z-index: 1; pointer-events: none; text-align: center; background: #0a171c; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--cprnet-active-color, #f2c14e); border: 1px dashed var(--cprnet-active-color, #f2c14e); border-radius: 4px; }
+.cprnet-architect .cprnet-arch-floor.is-drop-right { box-shadow: 6px 0 0 -1px var(--cprnet-active-color, #f2c14e); }

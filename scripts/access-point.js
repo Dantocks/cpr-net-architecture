@@ -290,7 +290,7 @@ const sameRow = (a, b) => { const cy = centerOf(b.bounds).y; return cy >= a.boun
 /** The architecture as a tree: every floor's parent (where you come from) and the arrow tiles that lead into it.
  *  Main row: the floor to the left in the same row, with the arrows in between.
  *  Branch: no floor to its left in the row – the arrows in its row lead left to a column of (down) arrows,
- *  which starts below the parent floor. Floors that fit neither keep the old left-to-right order. */
+ *  which starts below the parent floor (also when another branch stands further left in that row). Floors that fit neither keep the old left-to-right order. */
 function floorTree(scene) {
     const floors = floorList(scene), grid = gridOf(scene), ids = new Set(floors.map(f => f.id));
     const arrows = Array.from(scene.tiles ?? []).filter(t => !ids.has(t.id) && t.width > 0 && t.height > 0);
@@ -305,6 +305,16 @@ function floorTree(scene) {
         const mid = centerOf(f.bounds).y, reach = f.bounds.height * 0.3;
         // v2.2.0: only arrows pointing sideways – a down arrow of another branch that passes this row is not its way in
         rowArrows.set(f.id, arrows.filter(t => { const c = ac(t); return Math.abs(((Number(t.rotation) || 0) % 180)) < 1 && Math.abs(c.y - mid) <= reach && c.x < f.bounds.x && c.x > from; }));
+    }
+    // v2.2.2: a separate branch further right in the same row is not connected to the floor on its left: its arrows start
+    // clearly away from that floor, below a column of down arrows
+    for (const f of floors) {
+        const left = lefts.get(f.id), first = rowArrows.get(f.id).slice().sort((a, b) => ac(a).x - ac(b).x)[0];
+        if (!left || !first || first.x - (left.bounds.x + left.bounds.width) < f.bounds.width * 0.4)
+            continue;
+        const c = ac(first), tol = Math.max(first.width, first.height) * 0.75;
+        if (arrows.some(t => { const o = ac(t); return Math.abs((Number(t.rotation) || 0) % 180) === 90 && Math.abs(o.x - c.x) <= tol && o.y < c.y && c.y - o.y <= first.height * 1.75; }))
+            lefts.set(f.id, undefined);
     }
     const inRows = new Set([...rowArrows.values()].flat().map(t => t.id));
     floors.forEach((f, i) => {

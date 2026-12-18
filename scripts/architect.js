@@ -131,10 +131,18 @@ function rollPlan(g, iceActors, demon) {
     }
     if (g.root)
         rows[0].floors.push(newFloor("root"));
+    rows.forEach((row, r) => { row.line = r; });
     return { rows, cost: now - least, repeats: repeats() };
 }
 
-// ---------- moving floors (a branch hangs on its parent floor, whatever its position) ----------
+// ---------- moving floors ----------
+// plan.rows: the main row first, then the branches – each a chain of floors { from: { row, col }, start, line, floors }.
+// v2.2.2: "line" is the row on screen and in the scene; several separate branches can share one line.
+// A branch starts behind the nearest floor above, one column to its left – that is also how the NET window reads the scene.
+const labelOf = (row, i) => `${ROW(row.line)}${row.start + i + 1}`;
+const fromLabel = (p, row) => `${ROW(p.rows[row.from.row].line)}${row.from.col + 1}`;
+const lastLine = (p) => Math.max(...p.rows.map(row => row.line));
+const covers = (row, col) => col >= row.start && col < row.start + row.floors.length;
 /** branch row → the floor it starts behind */
 const parentsOf = (p) => new Map(p.rows.filter(row => row.from).map(row => [row, p.rows[row.from.row]?.floors[row.from.col - p.rows[row.from.row].start]]));
 /** every row that hangs on a floor, directly or through other branches */
@@ -153,7 +161,7 @@ function rowsOn(p, f, parents) {
     }
     return out;
 }
-/** positions after a move: empty branches go, every branch starts behind its floor and stands below its row */
+/** positions after a change: empty branches go, every branch starts behind its floor */
 function relink(p, parents) {
     const rest = p.rows.filter((row, k) => k === 0 || row.floors.length), done = [rest.shift()];
     const home = (row) => done.findIndex(x => x.floors.includes(parents.get(row)));
@@ -168,8 +176,74 @@ function relink(p, parents) {
     }
     p.rows = done;
 }
-/** floor (fr, fi) becomes a new branch at this level (0 = first column); returns the new row, null when not possible */
-function branchOff(p, fr, fi, level) {
+/** what the scene could not show: branches that touch or overlap on a line, stand above their floor, or whose way
+ *  down runs through another floor */
+function conflicts(p) {
+    let n = 0;
+    p.rows.forEach((row, k) => {
+        if (!k)
+            return;
+        const up = p.rows[row.from.row].line;
+        if (row.line <= up)
+            n++;
+        for (const other of p.rows) {
+            if (other === row)
+                continue;
+            if (other.line === row.line && other.start <= row.start && row.start <= other.start + other.floors.length && (other.start < row.start || p.rows.indexOf(other) < k))
+                n++;
+            if (other.line > up && other.line < row.line && covers(other, row.from.col))
+                n++;
+        }
+    });
+    return n;
+}
+function packLines(p) {
+    const used = [...new Set(p.rows.map(row => row.line))].sort((a, b) => a - b);
+    for (const row of p.rows)
+        row.line = used.indexOf(row.line);
+}
+/** move branches to other lines until the scene can show everything; "keep" (the floor just dropped) stays if possible */
+function settle(p, keep) {
+    packLines(p);
+    for (let n = 0, now = conflicts(p); now && n < 40; n++) {
+        const lines = p.rows.map(row => row.line), top = lastLine(p);
+        let best = null;
+        const attempt = (cost) => {
+            const c = conflicts(p);
+            if (c < now && (!best || c * 1000 + cost < best.cost))
+                best = { cost: c * 1000 + cost, c, lines: p.rows.map(row => row.line) };
+            p.rows.forEach((row, k) => { row.line = lines[k]; });
+        };
+        p.rows.forEach((row, k) => {
+            if (!k)
+                return;
+            const extra = row === keep ? 50 : 0;
+            for (let line = 1; line <= top + 1; line++) {
+                row.line = line;
+                attempt(extra + Math.abs(line - lines[k]) * 2);
+                // a line of its own in between
+                p.rows.forEach((x, j) => { x.line = j === k ? line : lines[j] >= line ? lines[j] + 1 : lines[j]; });
+                attempt(extra + Math.abs(line - lines[k]) * 2 + 1);
+            }
+        });
+        if (!best) {
+            // every branch on a line of its own, the rightmost first – this always works
+            let line = 0;
+            const put = (k) => {
+                p.rows[k].line = line++;
+                p.rows.map((row, j) => j).filter(j => p.rows[j].from?.row === k).sort((a, b) => p.rows[b].from.col - p.rows[a].from.col).forEach(put);
+            };
+            put(0);
+            break;
+        }
+        p.rows.forEach((row, k) => { row.line = best.lines[k]; });
+        now = best.c;
+    }
+    packLines(p);
+}
+/** floor (fr, fi) goes to a free cell (line, level; 0 = main row / first column); returns its row, null when not possible.
+ *  A neighbour on the left takes it on, otherwise it starts a branch there; a neighbour on the right follows it. */
+function placeAt(p, fr, fi, line, level) {
     const src = p.rows[fr], f = src?.floors[fi];
     if (!f || (fr === 0 && src.floors.length === 1))
         return null;
@@ -177,19 +251,48 @@ function branchOff(p, fr, fi, level) {
     src.floors.splice(fi, 1);
     p.rows = p.rows.filter(row => !own.has(row));
     relink(p, parents);
-    // behind the lowest floor one column to the left – so the new branch crosses nothing
-    for (let col = Math.max(0, level - 1); col >= 0; col--) {
-        const row = p.rows.filter(x => col >= x.start && col < x.start + x.floors.length).pop();
-        if (!row)
-            continue;
-        const fresh = { from: null, start: 0, floors: [f] };
-        parents.set(fresh, row.floors[col - row.start]);
-        p.rows.push(fresh, ...kept);
-        relink(p, parents);
-        return fresh;
+    const at = (col) => p.rows.find(row => row.line === line && covers(row, col));
+    let seat = null;
+    if (line === 0) {
+        seat = p.rows[0];
+        seat.floors.push(f);
     }
-    return null;
+    // no floor to start from there: the nearest column that has one
+    const tries = [level, ...Array.from({ length: 60 }, (_, k) => [level - k - 1, level + k + 1]).flat()].filter(col => col >= 1);
+    for (const col of seat ? [] : tries) {
+        const here = at(col), left = at(col - 1), right = at(col + 1);
+        if (here) {
+            if (col !== level)
+                continue;
+            here.floors.splice(col - here.start, 0, f);
+            seat = here;
+        }
+        else if (left) {
+            left.floors.push(f, ...(right?.floors ?? []));
+            p.rows = p.rows.filter(row => row !== right);
+            seat = left;
+        }
+        else {
+            const above = p.rows.filter(row => row.line < line && covers(row, col - 1)).sort((a, b) => b.line - a.line)[0];
+            if (!above)
+                continue;
+            seat = right ?? { from: null, start: 0, line, floors: [] };
+            seat.floors.unshift(f);
+            parents.set(seat, above.floors[col - 1 - above.start]);
+            if (!right)
+                p.rows.push(seat);
+        }
+        break;
+    }
+    if (!seat)
+        return null;
+    p.rows.push(...kept);
+    relink(p, parents);
+    settle(p, seat);
+    return seat;
 }
+/** to see whether a move changes anything */
+const shapeOf = (p, ids) => p.rows.map(row => `${row.line}/${row.start}:${row.floors.map(f => ids.get(f)).join(",")}`).sort().join("|");
 const copyOf = (p) => ({ rows: p.rows.map(row => ({ ...row, from: row.from && { ...row.from }, floors: [...row.floors] })) });
 
 // ---------- layout (the system's generator: floors 3×3, arrows 1×1, 4 grid units apart) ----------
@@ -213,7 +316,9 @@ export function layoutOf(plan) {
     const tiles = [], tokens = [], notes = [], used = new Set();
     const addArrow = (x, y, rotation) => { const key = `${x},${y}`; if (!used.has(key)) { used.add(key); tiles.push(arrow(x, y, rotation)); } };
     let levels = 0;
-    plan.rows.forEach((row, r) => {
+    // from the top: where two ways meet, the arrow into the upper branch counts
+    for (const row of [...plan.rows].sort((a, b) => a.line - b.line)) {
+        const r = row.line;
         row.floors.forEach((f, i) => {
             const level = row.start + i, x = floorX(level), y = rowY(r);
             levels = Math.max(levels, level + 1);
@@ -227,18 +332,18 @@ export function layoutOf(plan) {
         // a branch: down from the middle of its parent floor, then right into its first floor
         if (row.from) {
             const c = row.from.col, ax = G * (4 * c + 3);
-            for (let gy = 4 * row.from.row + 5; gy <= 4 * r + 2; gy++)
+            for (let gy = 4 * plan.rows[row.from.row].line + 5; gy <= 4 * r + 2; gy++)
                 addArrow(ax, G * gy, 90);
             addArrow(G * (4 * c + 3), G * (3 + 4 * r));
             addArrow(G * (4 * c + 4), G * (3 + 4 * r));
         }
-    });
-    return { tiles, tokens, notes, width: Math.max(3840, G * (4 * levels + 3)), height: Math.max(2160, G * (4 * plan.rows.length + 1)) };
+    }
+    return { tiles, tokens, notes, width: Math.max(3840, G * (4 * levels + 3)), height: Math.max(2160, G * (4 * (lastLine(plan) + 1) + 1)) };
 }
 
 // ---------- rule hints (Core / Going Quiet as summarised in the rules journal) ----------
 export function hintsOf(plan) {
-    const out = [], all = plan.rows.flatMap((row, r) => row.floors.map((f, i) => ({ f, label: `${ROW(r)}${row.start + i + 1}`, first: r === 0 && i === 0 })));
+    const out = [], all = plan.rows.flatMap((row, r) => row.floors.map((f, i) => ({ f, label: labelOf(row, i), first: r === 0 && i === 0 })));
     const demonsOn = (f) => Math.max(f.tokens.filter(u => isDemonActor(actorOf(u))).length, f.type === "demon" ? 1 : 0);
     let demons = 0;
     for (const { f, label, first } of all) {
@@ -257,15 +362,6 @@ export function hintsOf(plan) {
     }
     if (demons > Math.max(1, Math.ceil(all.length / 6)))
         out.push(`${demons} Demons on ${all.length} floors – at most one per six floors.`);
-    plan.rows.forEach((row, r) => {
-        if (!row.from)
-            return;
-        for (let k = row.from.row + 1; k < r; k++) {
-            const other = plan.rows[k];
-            if (row.from.col >= other.start && row.from.col < other.start + other.floors.length)
-                out.push(`Branch ${ROW(r)} crosses floor ${ROW(k)}${row.from.col + 1} – move branch ${ROW(r)} up (↑) or change the floors.`);
-        }
-    });
     return out;
 }
 
@@ -342,6 +438,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     plan;
     gen = { ...DEFAULTS };
     sel = { row: 0, i: 0 };
+    marked = ""; // the drop marker on screen
     afterDrag = null; // redraws once the drag is over
     dragging = null; // the floor being dragged { row, i }
     menu = false; // the floor menu is open on the selected floor
@@ -438,30 +535,33 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     gridHTML() {
         const p = this.plan, cols = Math.max(1, ...p.rows.map(r => r.start + r.floors.length)) + 1;
         const style = `grid-template-columns: 2.2em repeat(${cols}, 7.4em);`;
-        const rows = p.rows.map((row, r) => {
-            const cells = [`<div class="cprnet-arch-rowlabel" style="grid-column:1">${ROW(r)}${row.from ? `${r > 1 && p.rows[r].from.row !== r - 1 ? `<button type="button" data-arch="uprow" data-row="${r}" title="Move branch ${ROW(r)} one row up"><i class="fas fa-arrow-up"></i></button>` : ""}<button type="button" data-arch="delrow" data-row="${r}" title="Remove branch ${ROW(r)}"><i class="fas fa-xmark"></i></button>` : ""}</div>`];
-            if (row.from)
-                cells.push(`<div class="cprnet-arch-from" style="grid-column:${row.start + 1}" title="Branch from ${ROW(row.from.row)}${row.from.col + 1}">↳ ${ROW(row.from.row)}${row.from.col + 1}</div>`);
-            row.floors.forEach((f, i) => {
-                const names = f.tokens.map(u => actorOf(u)?.name ?? "?");
-                const sel = this.menu && this.sel.row === r && this.sel.i === i;
-                cells.push(`<div class="cprnet-arch-floor is-${f.type}${sel ? " is-selected" : ""}" draggable="true" style="grid-column:${row.start + i + 2}" data-row="${r}" data-i="${i}" title="${ROW(r)}${row.start + i + 1}${f.note ? ` – ${esc(f.note)}` : ""}">
-            <span class="cprnet-arch-pos">${ROW(r)}${row.start + i + 1}</span>
+        const lines = Array.from({ length: lastLine(p) + 1 }, (_, line) => {
+            const here = p.rows.map((row, r) => ({ row, r })).filter(x => x.row.line === line);
+            const cells = [`<div class="cprnet-arch-rowlabel" style="grid-column:1">${ROW(line)}${line ? `<button type="button" data-arch="delrow" data-line="${line}" title="Remove row ${ROW(line)}"><i class="fas fa-xmark"></i></button>` : ""}</div>`];
+            for (const { row, r } of here) {
+                if (row.from)
+                    cells.push(`<div class="cprnet-arch-from" style="grid-column:${row.start + 1}" title="Branch from ${fromLabel(p, row)}">↳ ${fromLabel(p, row)}</div>`);
+                row.floors.forEach((f, i) => {
+                    const names = f.tokens.map(u => actorOf(u)?.name ?? "?");
+                    const sel = this.menu && this.sel.row === r && this.sel.i === i;
+                    cells.push(`<div class="cprnet-arch-floor is-${f.type}${sel ? " is-selected" : ""}" draggable="true" style="grid-column:${row.start + i + 2}" data-row="${r}" data-i="${i}" title="${labelOf(row, i)}${f.note ? ` – ${esc(f.note)}` : ""}">
+            <span class="cprnet-arch-pos">${labelOf(row, i)}</span>
             <strong>${esc(f.type === "ice" && f.kind ? f.kind : f.type === "demon" && f.kind ? f.kind : TYPES[f.type])}</strong>
             <small>${WITH_DV.has(f.type) ? `DV ${f.dv ?? "–"}` : "&nbsp;"}</small>
             ${names.length ? `<em>${esc(names.join(", "))}</em>` : ""}</div>`);
-            });
-            cells.push(`<button type="button" class="cprnet-arch-add" style="grid-column:${row.start + row.floors.length + 2}" data-arch="add" data-row="${r}" title="Add a floor to ${ROW(r)}"><i class="fas fa-plus"></i></button>`);
-            return `<div class="cprnet-arch-row" style="${style}">${cells.join("")}</div>`;
+                });
+                cells.push(`<button type="button" class="cprnet-arch-add" style="grid-column:${row.start + row.floors.length + 2}" data-arch="add" data-row="${r}" title="Add a floor behind ${labelOf(row, row.floors.length - 1)}"><i class="fas fa-plus"></i></button>`);
+            }
+            return `<div class="cprnet-arch-row" style="${style}" data-line="${line}">${cells.join("")}</div>`;
         }).join("");
-        return rows + `<div class="cprnet-arch-newrow" style="${style}"><div class="cprnet-arch-from"></div><div class="cprnet-arch-ghost">New branch</div></div>
-      <p class="cprnet-arch-tip">Right-click a floor for its options · drag a floor to move it, below the rows for a new branch · drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
+        return lines + `<div class="cprnet-arch-row cprnet-arch-newrow" style="${style}" data-line="${lastLine(p) + 1}"></div>
+      <p class="cprnet-arch-tip">Right-click a floor for its options · drag a floor to any place, a free one starts a branch there · drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
     }
     menuHTML() {
         const f = this.floor;
         if (!this.menu || !f)
             return "";
-        const r = this.sel.row, row = this.plan.rows[r], label = `${ROW(r)}${row.start + this.sel.i + 1}`;
+        const r = this.sel.row, row = this.plan.rows[r], label = labelOf(row, this.sel.i);
         const all = netActors(), ice = all.filter(isIceActor), demons = all.filter(isDemonActor);
         const named = (test) => f.tokens.map(actorOf).filter(a => a && test(a)).map(a => a.name).join(", ");
         const iceNow = f.type === "ice" ? (named(isIceActor) || "no token") : "", demonNow = named(isDemonActor) || (f.type === "demon" ? "no token" : "");
@@ -520,7 +620,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             this.setDemon(f, uuid);
             return true;
         }
-        const name = actorOf(uuid)?.name ?? "Demon", all = this.plan.rows.flatMap((row, r) => row.floors.map((x, i) => ({ x, r, i, label: `${ROW(r)}${row.start + i + 1}` })));
+        const name = actorOf(uuid)?.name ?? "Demon", all = this.plan.rows.flatMap((row, r) => row.floors.map((x, i) => ({ x, r, i, label: labelOf(row, i) })));
         const here = all.find(a => a.x === f);
         if (!here)
             return false;
@@ -586,24 +686,14 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 return void buildScene(p, this.folderId).catch(error => { console.error(MODULE, "NET Architect", error); ui.notifications.error(`NET Architect: ${error.message}`); });
             case "add": {
                 const r = Number(btn.dataset.row);
-                p.rows[r].floors.push(newFloor("password", p.dv));
-                this.sel = { row: r, i: p.rows[r].floors.length - 1 };
-                break;
-            }
-            case "uprow": {
-                const r = Number(btn.dataset.row);
-                if (r < 2 || p.rows[r].from?.row === r - 1)
-                    return;
-                [p.rows[r - 1], p.rows[r]] = [p.rows[r], p.rows[r - 1]];
-                for (const x of p.rows)
-                    if (x.from)
-                        x.from.row = x.from.row === r ? r - 1 : x.from.row === r - 1 ? r : x.from.row;
-                if (this.sel.row === r || this.sel.row === r - 1)
-                    this.sel.row = this.sel.row === r ? r - 1 : r;
+                const added = newFloor("password", p.dv);
+                p.rows[r].floors.push(added);
+                settle(p, p.rows[r]);
+                this.movedTo(added);
                 break;
             }
             case "delrow":
-                if (!(await this.removeRow(Number(btn.dataset.row))))
+                if (!(await this.removeLine(Number(btn.dataset.line))))
                     return;
                 break;
             case "close":
@@ -663,8 +753,10 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             case "branch":
                 if (!f)
                     return;
-                p.rows.push({ from: { row: this.sel.row, col: row.start + this.sel.i }, start: row.start + this.sel.i + 1, floors: [newFloor("control", p.dv)] });
-                this.sel = { row: p.rows.length - 1, i: 0 };
+                const fresh = { from: { row: this.sel.row, col: row.start + this.sel.i }, start: row.start + this.sel.i + 1, line: lastLine(p) + 1, floors: [newFloor("control", p.dv)] };
+                p.rows.push(fresh);
+                settle(p, fresh);
+                this.movedTo(fresh.floors[0]);
                 this.menu = false;
                 break;
             default:
@@ -672,55 +764,30 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         }
         this.render();
     }
-    /** a row and every branch that hangs on it */
-    rowsBelow(r) {
-        const out = new Set([r]);
-        let grew = true;
-        while (grew) {
-            grew = false;
-            this.plan.rows.forEach((row, k) => { if (row.from && out.has(row.from.row) && !out.has(k)) { out.add(k); grew = true; } });
-        }
-        return out;
-    }
-    dropRows(set) {
-        const old = this.plan.rows, map = new Map();
-        const keep = old.filter((_, k) => !set.has(k));
-        old.forEach((row, k) => { if (!set.has(k)) map.set(k, keep.indexOf(row)); });
-        for (const row of keep)
-            if (row.from)
-                row.from.row = map.get(row.from.row);
-        this.plan.rows = keep;
+    dropRows(gone, parents = parentsOf(this.plan)) {
+        this.plan.rows = this.plan.rows.filter(row => !gone.has(row));
+        relink(this.plan, parents);
+        settle(this.plan);
         this.sel = { row: 0, i: 0 };
     }
-    async removeRow(r) {
-        const set = this.rowsBelow(r);
-        if (set.size > 1 && !(await Dialog.confirm({ title: "NET Architect", content: `<p>Branch ${ROW(r)} has ${set.size - 1} more branch${set.size > 2 ? "es" : ""} on it. Remove them all?</p>`, defaultYes: false })))
+    /** a whole line: every branch on it and what hangs on them */
+    async removeLine(line) {
+        const p = this.plan, parents = parentsOf(p), on = p.rows.filter(row => row.line === line);
+        const gone = new Set(on.flatMap(row => [row, ...row.floors.flatMap(f => [...rowsOn(p, f, parents)])]));
+        if (gone.size > 1 && !(await Dialog.confirm({ title: "NET Architect", content: `<p>Remove row ${ROW(line)}? ${gone.size} branches go with it (the ones on it and the ones behind them).</p>`, defaultYes: false })))
             return false;
-        this.dropRows(set);
+        this.dropRows(gone, parents);
         return true;
     }
     async removeFloor(r, i) {
-        const p = this.plan, row = p.rows[r], col = row.start + i;
+        const p = this.plan, row = p.rows[r], f = row.floors[i];
         if (r === 0 && row.floors.length === 1)
             return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
-        const hanging = p.rows.map((x, k) => (x.from && x.from.row === r && x.from.col === col ? k : -1)).filter(k => k >= 0);
-        const gone = new Set(hanging.flatMap(k => [...this.rowsBelow(k)]));
+        const parents = parentsOf(p), gone = rowsOn(p, f, parents);
         if (gone.size && !(await Dialog.confirm({ title: "NET Architect", content: `<p>${gone.size} branch${gone.size > 1 ? "es" : ""} start${gone.size > 1 ? "" : "s"} behind this floor. Remove ${gone.size > 1 ? "them" : "it"} too?</p>`, defaultYes: false })))
             return false;
         row.floors.splice(i, 1);
-        // branches behind later floors of this row move one floor to the left with them
-        p.rows.forEach((x, k) => {
-            if (gone.has(k) || !x.from || x.from.row !== r || x.from.col <= col)
-                return;
-            x.from.col--;
-            x.start--;
-        });
-        if (!row.floors.length)
-            gone.add(r);
-        if (gone.size)
-            this.dropRows(gone);
-        else
-            this.sel = { row: r, i: Math.max(0, Math.min(i, row.floors.length - 1)) };
+        this.dropRows(gone, parents);
         return true;
     }
     onChange(event) {
@@ -773,35 +840,51 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             this.element.querySelector(".cprnet-arch-floor.is-selected")?.classList.remove("is-selected");
         }
     }
-    /** where a dragged floor would land: { row, i } = insert before floor i of that row */
+    /** where a dragged floor would land: on another floor { row, i } = in front of floor i of that row,
+     *  on a free cell { line, level } with a preview (column, the floor the new branch starts behind) */
     dropTarget(event) {
-        // anywhere in a row counts, also the gaps between the floors
-        const line = event.target.closest?.(".cprnet-arch-row"), add = line?.querySelector(".cprnet-arch-add");
-        // below the rows, or left of a branch: a new branch in the column under the mouse
-        const first = this.element.querySelector(".cprnet-arch-floor")?.getBoundingClientRect();
-        const level = first ? Math.max(1, Math.floor((event.clientX - first.left + 5) / (first.width + 10))) : 1;
-        if (line ? level < (this.plan.rows[Number(add?.dataset.row)]?.start ?? 0) - 1 : event.target.closest?.(".cprnet-arch-grid")) {
-            const test = copyOf(this.plan), fresh = this.dragging && branchOff(test, this.dragging.row, this.dragging.i, level);
-            return fresh ? { branch: true, level, start: fresh.start, label: `${ROW(fresh.from.row)}${fresh.from.col + 1}` } : null;
-        }
-        if (!add)
+        const first = this.element.querySelector(".cprnet-arch-floor")?.getBoundingClientRect(), drag = this.dragging, p = this.plan;
+        if (!first || !drag || !event.target.closest?.(".cprnet-arch-grid"))
             return null;
-        const cells = [...line.querySelectorAll(".cprnet-arch-floor")], row = Number(add.dataset.row);
-        const i = cells.filter(c => { const box = c.getBoundingClientRect(); return box.left + box.width / 2 < event.clientX; }).length;
-        return i < cells.length ? { row, i, cell: cells[i], side: "left" } : { row, i, cell: add, side: "end" };
+        const el = event.target.closest(".cprnet-arch-row"), line = el ? Number(el.dataset.line) : lastLine(p) + 1;
+        const pitch = first.width + 10, level = Math.max(line ? 1 : 0, Math.floor((event.clientX - first.left + 5) / pitch));
+        const row = p.rows.findIndex(x => x.line === line && covers(x, level));
+        if (row >= 0) {
+            const i = level - p.rows[row].start, right = event.clientX > first.left + level * pitch + first.width / 2;
+            if (row === drag.row && i === drag.i)
+                return null;
+            // within its own row the floor takes the place it is dropped on
+            const to = row === drag.row ? i + (i > drag.i ? 1 : 0) : i + (right ? 1 : 0);
+            const cell = this.element.querySelector(`.cprnet-arch-floor[data-row="${row}"][data-i="${i}"]`);
+            return { row, i: to, cell, side: to > i ? "right" : "left" };
+        }
+        const test = copyOf(p), f = p.rows[drag.row]?.floors[drag.i], seat = placeAt(test, drag.row, drag.i, line, level);
+        if (!seat)
+            return null;
+        const ids = new Map(p.rows.flatMap(x => x.floors).map((x, k) => [x, k]));
+        if (shapeOf(test, ids) === shapeOf(p, ids))
+            return null;
+        // named as it is on screen now – the move may shift its column
+        const i = seat.floors.indexOf(f), pf = i === 0 ? parentsOf(test).get(seat) : null, home = pf && p.rows.find(x => x.floors.includes(pf));
+        return { free: true, line, level, col: seat.start + i, from: home ? labelOf(home, home.floors.indexOf(pf)) : "" };
     }
     markDrop(target) {
-        for (const x of this.element?.querySelectorAll(".is-drop-left, .is-drop-end") ?? [])
-            x.classList.remove("is-drop-left", "is-drop-end");
+        const key = target ? JSON.stringify({ ...target, cell: undefined }) : "";
+        if (key === this.marked)
+            return;
+        this.marked = key;
+        const el = this.element;
+        for (const x of el?.querySelectorAll(".is-drop-left, .is-drop-right") ?? [])
+            x.classList.remove("is-drop-left", "is-drop-right");
+        el?.querySelectorAll(".cprnet-arch-ghost").forEach(x => x.remove());
         target?.cell?.classList.add(`is-drop-${target.side}`);
-        const strip = this.element?.querySelector(".cprnet-arch-newrow");
-        strip?.classList.toggle("is-on", !!target?.branch);
-        if (strip && target?.branch) {
-            const [from, ghost] = strip.children;
-            from.style.gridColumn = target.start + 1;
-            from.textContent = `↳ ${target.label}`;
-            ghost.style.gridColumn = target.start + 2;
-        }
+        if (!target?.free)
+            return;
+        const ghost = document.createElement("div");
+        ghost.className = "cprnet-arch-ghost";
+        ghost.style.gridColumn = String(target.col + 2);
+        ghost.textContent = target.from ? `New branch ↳ ${target.from}` : "Move here";
+        el?.querySelector(`.cprnet-arch-row[data-line="${target.line}"]`)?.append(ghost);
     }
     onDragOver(event) {
         if (!this.dragging) {
@@ -832,14 +915,15 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         src.floors.splice(fi, 1);
         dst.floors.splice(fr === tr && ti > fi ? ti - 1 : ti, 0, f);
         relink(p, parents);
+        settle(p, p.rows.find(row => row.floors.includes(f)));
         return this.movedTo(f);
     }
-    /** drop below the rows: the floor leaves its row (which closes up) and starts a new branch */
-    moveToBranch(fr, fi, level) {
+    /** drop on a free cell */
+    moveToCell(fr, fi, line, level) {
         const f = this.plan.rows[fr]?.floors[fi];
         if (fr === 0 && this.plan.rows[0].floors.length === 1)
             return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
-        return branchOff(this.plan, fr, fi, level) ? this.movedTo(f) : false;
+        return placeAt(this.plan, fr, fi, line, level) ? this.movedTo(f) : false;
     }
     movedTo(f) {
         const rows = this.plan.rows;
@@ -854,7 +938,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             const from = this.dragging, target = this.dropTarget(event); // (reads this.dragging)
             this.dragging = null;
             this.markDrop(null);
-            if (target && (target.branch ? this.moveToBranch(from.row, from.i, target.level) : this.moveFloor(from.row, from.i, target.row, target.i))) {
+            if (target && (target.free ? this.moveToCell(from.row, from.i, target.line, target.level) : this.moveFloor(from.row, from.i, target.row, target.i))) {
                 // redraw after "dragend": the browser must not lose the dragged element before its drag is over
                 const draw = () => { if (this.afterDrag === draw) { this.afterDrag = null; this.render(); } };
                 this.afterDrag = draw;
