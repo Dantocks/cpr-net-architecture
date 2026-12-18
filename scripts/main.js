@@ -3,6 +3,11 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.2.1: NET Architect: the floor menu opens with a right-click; floors are moved by drag & drop (within a row, into another one,
+ *   or below the rows as a new branch), branches stay on their floor;
+ *   a Demon sits on a Control Node or gets a floor of its own – picking one asks whether to replace the floor.
+ *   Generator: checkbox "Demon floor" (own floor also when there is a Control Node); no two Passwords and no two Black ICE
+ *   of the same type in a row.
  * v2.2.0: NET Architect (GM, Scenes tab button or right-click on the folder "NET"): a generator rolls a NET architecture
  *   (floors, branches, Black ICE, Control Nodes, Files, Demon, Root), every floor and branch can then be changed by hand
  *   (click a floor: a menu with type, a specific Black ICE / Demon – image and token follow –, DV, new branch, hidden GM note); "Build scene" creates the scene with the system's

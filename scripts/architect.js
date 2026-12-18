@@ -28,13 +28,42 @@ const actorOf = (uuid) => (uuid ? fromUuidSync(uuid) : null);
 
 // ---------- generator ----------
 /** a random architecture: main row with Passwords in front of the branches (like the system's own NET examples),
- *  Control Nodes and Files preferably at the end of the branches, Black ICE spread over the rest, the Demon next to a
- *  Control Node (never on Floor 1), Root at the end of the main row */
+ *  Control Nodes and Files preferably at the end of the branches, Black ICE spread over the rest, the Demon on a
+ *  Control Node (never on Floor 1) or on a floor of its own, Root at the end of the main row.
+ *  v2.2.1: no two Passwords and no two Black ICE of the same type in a row – several tries, the best one counts */
 export function generatePlan(g) {
-    const dv = Number(g.dv) || 8;
     const ice = netActors().filter(isIceActor), named = ice.filter(a => tileName(a, ICE_TILES));
+    let demon = null;
+    if (g.demon && g.demon !== "none") {
+        const demons = netActors().filter(isDemonActor);
+        demon = demons.find(a => new RegExp(`\\b${g.demon}\\b`, "i").test(String(a.name))) ?? (g.demon === "any" ? demons[rand(demons.length || 1)] : undefined);
+        if (!demon)
+            ui.notifications.warn(`NET Architect: no ${g.demon === "any" ? "Demon" : g.demon[0].toUpperCase() + g.demon.slice(1)} actor in the Actors tab – the Demon is left out.`);
+    }
+    if (g.ice > 0 && !ice.length)
+        ui.notifications.warn("NET Architect: no Black ICE actor in the Actors tab – the Black ICE floors get no token.");
+    const iceActors = named.length ? named : ice;
+    let best = null;
+    for (let n = 0; n < 30 && !(best?.cost === 0); n++) {
+        const plan = rollPlan(g, iceActors, demon);
+        if (!best || plan.cost < best.cost)
+            best = plan;
+    }
+    if (best.repeats)
+        ui.notifications.info("NET Architect: some Passwords or Black ICE of the same type still follow each other – fewer floors or more (different) contents avoid that.");
+    return best.rows;
+}
+/** two neighbours that should not follow each other */
+const sameKind = (a, b) => !!a && !!b && a.type === b.type && (a.type === "password" || (a.type === "ice" && iceName(a) === iceName(b)));
+const iceName = (f) => f.kind || actorOf(f.tokens[0])?.name || "";
+/** one try: { rows, cost, repeats } */
+function rollPlan(g, iceActors, demon) {
+    const dv = Number(g.dv) || 8;
     const contents = [...Array(Math.max(0, g.nodes)).fill("control"), ...Array(Math.max(0, g.files)).fill("file"), ...Array(Math.max(0, g.ice)).fill("ice")];
-    let main = Math.max(2, Math.min(16, Number(g.floors) || 6));
+    const ownFloor = !!demon && (g.demonFloor || !(g.nodes > 0));
+    if (ownFloor)
+        contents.push("demon");
+    const main = Math.max(2, Math.min(16, Number(g.floors) || 6));
     const branches = Math.max(0, Math.min(6, Number(g.branches) || 0));
     // branch parents: floors 2 … n-1 of the main row; the rightmost branch takes the top row, so no branch crosses another
     const parents = [];
@@ -52,53 +81,116 @@ export function generatePlan(g) {
         rows[0].floors.push(null);
         free++;
     }
-    main = rows[0].floors.length;
+    const setIceActor = (f) => {
+        const actor = iceActors[rand(iceActors.length || 1)];
+        f.kind = tileName(actor, ICE_TILES) ?? "";
+        f.tokens = actor ? [actor.uuid] : [];
+    };
+    const make = (type) => {
+        const f = newFloor(type, dv);
+        if (type === "ice")
+            setIceActor(f);
+        if (type === "demon")
+            Object.assign(f, { dv: null, kind: tileName(demon, DEMON_TILES) ?? "", tokens: [demon.uuid] });
+        return f;
+    };
     for (const col of parents)
-        rows[0].floors[col] = newFloor("password", dv);
-    const pool = shuffle(contents.slice());
-    // branch ends get the valuables first
-    for (const row of rows.slice(1)) {
-        const end = row.floors.length - 1, i = pool.findIndex(c => c !== "ice");
-        row.floors[end] = newFloor(i >= 0 ? pool.splice(i, 1)[0] : (pool.shift() ?? "password"), dv);
+        rows[0].floors[col] = make("password");
+    const spots = rows.flatMap((row, r) => row.floors.map((f, i) => (f ? null : { r, i }))).filter(Boolean);
+    const pool = shuffle([...contents, ...Array(spots.length - contents.length).fill("password")].map(make));
+    for (const s of spots)
+        rows[s.r].floors[s.i] = pool.pop();
+    if (demon && !ownFloor) {
+        const nodes = spots.map(s => rows[s.r].floors[s.i]).filter(f => f.type === "control");
+        nodes[rand(nodes.length)].tokens.push(demon.uuid);
     }
-    const open = shuffle(rows.flatMap((row, r) => row.floors.map((f, i) => (f ? null : { r, i }))).filter(Boolean));
-    // the main row's last free floor gets a valuable too (the goal of the run)
-    const last = open.filter(s => s.r === 0).sort((a, b) => b.i - a.i)[0];
-    if (last) {
-        const i = pool.findIndex(c => c !== "ice");
-        if (i >= 0) {
-            rows[0].floors[last.i] = newFloor(pool.splice(i, 1)[0], dv);
-            open.splice(open.indexOf(last), 1);
-        }
+    // the goals of the run: the end of every branch and the main row's last free floor
+    const last = spots.filter(s => s.r === 0).sort((a, b) => b.i - a.i)[0];
+    const goals = [...rows.slice(1).map((row, k) => ({ r: k + 1, i: row.floors.length - 1 })), ...(last ? [last] : [])];
+    const repeats = () => rows.reduce((n, row) => n + row.floors.filter((f, i) => sameKind(f, i ? row.floors[i - 1] : row.from && rows[0].floors[row.from.col])).length, 0);
+    const cost = () => repeats() * 10
+        + goals.filter(s => !["control", "file"].includes(rows[s.r].floors[s.i].type)).length
+        + (rows[0].floors[0].tokens.some(u => isDemonActor(actorOf(u))) ? 1000 : 0);
+    // swap floors (or the type of a Black ICE) as long as it does not get worse
+    const least = Math.max(0, goals.length - Math.max(0, g.nodes) - Math.max(0, g.files));
+    let now = cost();
+    for (let n = 0; n < 400 && now > least && spots.length; n++) {
+        const a = spots[rand(spots.length)], b = spots[rand(spots.length)], fa = rows[a.r].floors[a.i], fb = rows[b.r].floors[b.i];
+        const keep = { kind: fa.kind, tokens: fa.tokens }, recast = fa.type === "ice" && iceActors.length > 1 && rand(3) === 0;
+        if (recast)
+            setIceActor(fa);
+        else
+            [rows[a.r].floors[a.i], rows[b.r].floors[b.i]] = [fb, fa];
+        const next = cost();
+        if (next <= now)
+            now = next;
+        else if (recast)
+            Object.assign(fa, keep);
+        else
+            [rows[a.r].floors[a.i], rows[b.r].floors[b.i]] = [fa, fb];
     }
-    for (const s of open)
-        rows[s.r].floors[s.i] = newFloor(pool.shift() ?? "password", dv);
-    // Black ICE: one actor per ICE floor (its image when the system has one)
-    for (const row of rows)
-        for (const f of row.floors)
-            if (f.type === "ice") {
-                const actor = (named.length ? named : ice)[rand((named.length ? named : ice).length || 1)];
-                f.kind = tileName(actor, ICE_TILES) ?? "";
-                if (actor)
-                    f.tokens.push(actor.uuid);
-            }
     if (g.root)
         rows[0].floors.push(newFloor("root"));
-    // the Demon: above a Control Node (not Floor 1), else above Root / the last floor
-    if (g.demon && g.demon !== "none") {
-        const demons = netActors().filter(isDemonActor);
-        const actor = demons.find(a => new RegExp(`\\b${g.demon}\\b`, "i").test(String(a.name))) ?? (g.demon === "any" ? demons[rand(demons.length || 1)] : undefined);
-        const nodes = rows.flatMap((row, r) => row.floors.map((f, i) => ({ f, first: r === 0 && i === 0 }))).filter(x => x.f.type === "control" && !x.first);
-        const spot = nodes.length ? nodes[rand(nodes.length)].f : rows[0].floors[rows[0].floors.length - 1];
-        if (actor)
-            spot.tokens.push(actor.uuid);
-        else
-            ui.notifications.warn(`NET Architect: no ${g.demon === "any" ? "Demon" : g.demon[0].toUpperCase() + g.demon.slice(1)} actor in the Actors tab – the Demon is left out.`);
-    }
-    if (contents.includes("ice") && !ice.length)
-        ui.notifications.warn("NET Architect: no Black ICE actor in the Actors tab – the Black ICE floors get no token.");
-    return rows;
+    return { rows, cost: now - least, repeats: repeats() };
 }
+
+// ---------- moving floors (a branch hangs on its parent floor, whatever its position) ----------
+/** branch row → the floor it starts behind */
+const parentsOf = (p) => new Map(p.rows.filter(row => row.from).map(row => [row, p.rows[row.from.row]?.floors[row.from.col - p.rows[row.from.row].start]]));
+/** every row that hangs on a floor, directly or through other branches */
+function rowsOn(p, f, parents) {
+    const out = new Set();
+    let grew = true;
+    while (grew) {
+        grew = false;
+        for (const row of p.rows) {
+            const pf = parents.get(row);
+            if (pf && !out.has(row) && (pf === f || [...out].some(x => x.floors.includes(pf)))) {
+                out.add(row);
+                grew = true;
+            }
+        }
+    }
+    return out;
+}
+/** positions after a move: empty branches go, every branch starts behind its floor and stands below its row */
+function relink(p, parents) {
+    const rest = p.rows.filter((row, k) => k === 0 || row.floors.length), done = [rest.shift()];
+    const home = (row) => done.findIndex(x => x.floors.includes(parents.get(row)));
+    while (rest.length) {
+        const i = rest.findIndex(row => home(row) >= 0);
+        if (i < 0)
+            break;
+        const [row] = rest.splice(i, 1), k = home(row), col = done[k].start + done[k].floors.indexOf(parents.get(row));
+        row.from = { row: k, col };
+        row.start = col + 1;
+        done.push(row);
+    }
+    p.rows = done;
+}
+/** floor (fr, fi) becomes a new branch at this level (0 = first column); returns the new row, null when not possible */
+function branchOff(p, fr, fi, level) {
+    const src = p.rows[fr], f = src?.floors[fi];
+    if (!f || (fr === 0 && src.floors.length === 1))
+        return null;
+    const parents = parentsOf(p), own = rowsOn(p, f, parents), kept = p.rows.filter(row => own.has(row));
+    src.floors.splice(fi, 1);
+    p.rows = p.rows.filter(row => !own.has(row));
+    relink(p, parents);
+    // behind the lowest floor one column to the left – so the new branch crosses nothing
+    for (let col = Math.max(0, level - 1); col >= 0; col--) {
+        const row = p.rows.filter(x => col >= x.start && col < x.start + x.floors.length).pop();
+        if (!row)
+            continue;
+        const fresh = { from: null, start: 0, floors: [f] };
+        parents.set(fresh, row.floors[col - row.start]);
+        p.rows.push(fresh, ...kept);
+        relink(p, parents);
+        return fresh;
+    }
+    return null;
+}
+const copyOf = (p) => ({ rows: p.rows.map(row => ({ ...row, from: row.from && { ...row.from }, floors: [...row.floors] })) });
 
 // ---------- layout (the system's generator: floors 3×3, arrows 1×1, 4 grid units apart) ----------
 const floorX = (level) => G * (2 + 4 * level);
@@ -147,7 +239,7 @@ export function layoutOf(plan) {
 // ---------- rule hints (Core / Going Quiet as summarised in the rules journal) ----------
 export function hintsOf(plan) {
     const out = [], all = plan.rows.flatMap((row, r) => row.floors.map((f, i) => ({ f, label: `${ROW(r)}${row.start + i + 1}`, first: r === 0 && i === 0 })));
-    const demonsOn = (f) => f.tokens.filter(u => isDemonActor(actorOf(u))).length + (f.type === "demon" ? 1 : 0);
+    const demonsOn = (f) => Math.max(f.tokens.filter(u => isDemonActor(actorOf(u))).length, f.type === "demon" ? 1 : 0);
     let demons = 0;
     for (const { f, label, first } of all) {
         const d = demonsOn(f);
@@ -245,11 +337,13 @@ export async function buildScene(plan, folderId) {
 }
 
 // ---------- window ----------
-const DEFAULTS = { floors: 6, branches: 1, ice: 2, nodes: 2, files: 1, demon: "none", root: true };
+const DEFAULTS = { floors: 6, branches: 1, ice: 2, nodes: 2, files: 1, demon: "none", root: true, demonFloor: false };
 export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     plan;
     gen = { ...DEFAULTS };
     sel = { row: 0, i: 0 };
+    afterDrag = null; // redraws once the drag is over
+    dragging = null; // the floor being dragged { row, i }
     menu = false; // the floor menu is open on the selected floor
     sub = null;   // its open list: "ice" | "demon"
     folderId;
@@ -286,7 +380,11 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const el = this.element;
         el.addEventListener("click", event => this.onClick(event));
         el.addEventListener("change", event => this.onChange(event));
-        el.addEventListener("dragover", event => { if (event.target.closest?.(".cprnet-arch-floor")) event.preventDefault(); });
+        el.addEventListener("contextmenu", event => this.onContext(event));
+        el.addEventListener("dragstart", event => this.onDragStart(event));
+        el.addEventListener("dragover", event => this.onDragOver(event));
+        el.addEventListener("dragleave", event => { if (!el.contains(event.relatedTarget)) this.markDrop(null); });
+        el.addEventListener("dragend", () => { this.dragging = null; this.markDrop(null); el.querySelector(".is-dragging")?.classList.remove("is-dragging"); this.afterDrag?.(); });
         el.addEventListener("drop", event => this.onDrop(event));
         el.addEventListener("keydown", event => { if (event.key === "Escape" && this.menu) { event.stopPropagation(); this.closeMenu(); } });
     }
@@ -327,6 +425,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         ${num("floors", "Floors", 2, 16)}${num("branches", "Branches", 0, 6)}${num("ice", "Black ICE", 0, 12)}${num("nodes", "Control Nodes", 0, 12)}${num("files", "Files", 0, 12)}
         <label><select data-gen="demon">${demonOpts}</select></label>
         <label class="cprnet-arch-check"><input type="checkbox" data-gen="root" ${g.root ? "checked" : ""}> Root</label>
+        <label class="cprnet-arch-check" title="On: the Demon always gets a floor of its own. Off: it sits on a Control Node when there is one."><input type="checkbox" data-gen="demonFloor" ${g.demonFloor ? "checked" : ""}> Demon floor</label>
         <button type="button" data-arch="generate" title="Roll a new architecture – replaces the current one"><i class="fas fa-dice-d10"></i> Generate</button>
       </section>`;
         const hints = hintsOf(p);
@@ -346,7 +445,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             row.floors.forEach((f, i) => {
                 const names = f.tokens.map(u => actorOf(u)?.name ?? "?");
                 const sel = this.menu && this.sel.row === r && this.sel.i === i;
-                cells.push(`<div class="cprnet-arch-floor is-${f.type}${sel ? " is-selected" : ""}" style="grid-column:${row.start + i + 2}" data-row="${r}" data-i="${i}" title="${ROW(r)}${row.start + i + 1}${f.note ? ` – ${esc(f.note)}` : ""}">
+                cells.push(`<div class="cprnet-arch-floor is-${f.type}${sel ? " is-selected" : ""}" draggable="true" style="grid-column:${row.start + i + 2}" data-row="${r}" data-i="${i}" title="${ROW(r)}${row.start + i + 1}${f.note ? ` – ${esc(f.note)}` : ""}">
             <span class="cprnet-arch-pos">${ROW(r)}${row.start + i + 1}</span>
             <strong>${esc(f.type === "ice" && f.kind ? f.kind : f.type === "demon" && f.kind ? f.kind : TYPES[f.type])}</strong>
             <small>${WITH_DV.has(f.type) ? `DV ${f.dv ?? "–"}` : "&nbsp;"}</small>
@@ -355,7 +454,8 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             cells.push(`<button type="button" class="cprnet-arch-add" style="grid-column:${row.start + row.floors.length + 2}" data-arch="add" data-row="${r}" title="Add a floor to ${ROW(r)}"><i class="fas fa-plus"></i></button>`);
             return `<div class="cprnet-arch-row" style="${style}">${cells.join("")}</div>`;
         }).join("");
-        return rows + `<p class="cprnet-arch-tip">Click a floor for its options · you can also drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
+        return rows + `<div class="cprnet-arch-newrow" style="${style}"><div class="cprnet-arch-from"></div><div class="cprnet-arch-ghost">New branch</div></div>
+      <p class="cprnet-arch-tip">Right-click a floor for its options · drag a floor to move it, below the rows for a new branch · drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
     }
     menuHTML() {
         const f = this.floor;
@@ -364,7 +464,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const r = this.sel.row, row = this.plan.rows[r], label = `${ROW(r)}${row.start + this.sel.i + 1}`;
         const all = netActors(), ice = all.filter(isIceActor), demons = all.filter(isDemonActor);
         const named = (test) => f.tokens.map(actorOf).filter(a => a && test(a)).map(a => a.name).join(", ");
-        const iceNow = f.type === "ice" ? (named(isIceActor) || "no token") : "", demonNow = named(isDemonActor);
+        const iceNow = f.type === "ice" ? (named(isIceActor) || "no token") : "", demonNow = named(isDemonActor) || (f.type === "demon" ? "no token" : "");
         const typeBtn = (t, icon) => `<button type="button" data-arch="type" data-type="${t}" class="${f.type === t ? "is-on" : ""}"><i class="fas ${icon}"></i> ${TYPES[t]}</button>`;
         const list = (kind, actors, none) => `<div class="cprnet-arch-sublist">${actors.map(a => `<button type="button" data-arch="${kind}" data-uuid="${a.uuid}" class="${f.tokens.includes(a.uuid) ? "is-on" : ""}">${esc(a.name)}</button>`).join("")
             || `<small>No ${kind === "ice" ? "Black ICE" : "Demon"} actors in the Actors tab</small>`}${none}</div>`;
@@ -374,8 +474,8 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         ${typeBtn("password", "fa-lock")}${typeBtn("file", "fa-file")}${typeBtn("control", "fa-gamepad")}${typeBtn("root", "fa-server")}
         <button type="button" data-arch="sub" data-sub="ice" class="cprnet-arch-hassub ${f.type === "ice" ? "is-on" : ""}"><i class="fas fa-skull"></i> Black ICE${iceNow ? `: ${esc(iceNow)}` : ""}<i class="fas fa-caret-${this.sub === "ice" ? "down" : "right"} cprnet-arch-caret"></i></button>
         ${this.sub === "ice" ? list("ice", ice, `<button type="button" data-arch="ice" data-uuid="">Black ICE without token</button>`) : ""}
-        <button type="button" data-arch="sub" data-sub="demon" class="cprnet-arch-hassub ${demonNow ? "is-on" : ""}" title="A Demon stands above this floor"><i class="fas fa-ghost"></i> Demon${demonNow ? `: ${esc(demonNow)}` : ""}<i class="fas fa-caret-${this.sub === "demon" ? "down" : "right"} cprnet-arch-caret"></i></button>
-        ${this.sub === "demon" ? list("demon", demons, demonNow ? `<button type="button" data-arch="demon" data-uuid="">No Demon</button>` : "") : ""}
+        <button type="button" data-arch="sub" data-sub="demon" class="cprnet-arch-hassub ${demonNow ? "is-on" : ""}" title="A Demon sits on a Control Node or has a floor of its own"><i class="fas fa-ghost"></i> Demon${demonNow ? `: ${esc(demonNow)}` : ""}<i class="fas fa-caret-${this.sub === "demon" ? "down" : "right"} cprnet-arch-caret"></i></button>
+        ${this.sub === "demon" ? list("demon", demons, demonNow ? `<button type="button" data-arch="demon" data-uuid="">${f.type === "demon" ? "Demon without token" : "No Demon"}</button>` : "") : ""}
         ${WITH_DV.has(f.type) ? `<div class="cprnet-arch-dv">DV ${DVS.map(d => `<button type="button" data-arch="dv" data-dv="${d}" class="${Number(f.dv) === d ? "is-on" : ""}">${d}</button>`).join("")}<input type="number" data-floor="dv" value="${f.dv ?? ""}" min="1" max="30" step="1" title="Any DV"></div>` : ""}
         ${others.length ? `<div class="cprnet-arch-tokens">${f.tokens.map((u, k) => `<div class="cprnet-arch-token">${esc(actorOf(u)?.name ?? "missing actor")}<button type="button" data-arch="deltoken" data-k="${k}" title="Remove"><i class="fas fa-xmark"></i></button></div>`).join("")}</div>` : ""}
         <hr>
@@ -392,28 +492,80 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     setIce(f, uuid) {
         f.type = "ice";
         f.dv = null;
+        this.dropDemon(f);
         f.tokens = f.tokens.filter(u => !isIceActor(actorOf(u)));
         if (uuid)
             f.tokens.unshift(uuid);
         f.kind = uuid ? (tileName(actorOf(uuid), ICE_TILES) ?? "") : "";
     }
-    /** a Demon above the floor (one per floor) – the floor keeps its type */
+    /** the Demon of a floor that becomes something else goes with it */
+    dropDemon(f) {
+        const gone = f.tokens.filter(u => isDemonActor(actorOf(u)));
+        if (!gone.length)
+            return;
+        f.tokens = f.tokens.filter(u => !gone.includes(u));
+        ui.notifications.info(`NET Architect: ${gone.map(u => actorOf(u).name).join(", ")} removed – a Demon sits on a Control Node or has a floor of its own.`);
+    }
+    /** put a Demon on a floor (one per floor): a Control Node keeps its type, a Demon floor shows the Demon's image */
     setDemon(f, uuid) {
         f.tokens = f.tokens.filter(u => !isDemonActor(actorOf(u)));
         if (uuid)
             f.tokens.push(uuid);
+        if (f.type === "demon")
+            f.kind = uuid ? (tileName(actorOf(uuid), DEMON_TILES) ?? "") : "";
+    }
+    /** v2.2.1: a Demon sits on a Control Node or has a floor of its own – ask which; false when cancelled */
+    async chooseDemon(f, uuid) {
+        if (!uuid || f.type === "demon") {
+            this.setDemon(f, uuid);
+            return true;
+        }
+        const name = actorOf(uuid)?.name ?? "Demon", all = this.plan.rows.flatMap((row, r) => row.floors.map((x, i) => ({ x, r, i, label: `${ROW(r)}${row.start + i + 1}` })));
+        const here = all.find(a => a.x === f);
+        if (!here)
+            return false;
+        const nodes = all.filter(a => a.x.type === "control" && a.x !== f && !(a.r === 0 && a.i === 0) && !a.x.tokens.some(u => isDemonActor(actorOf(u))));
+        const buttons = {};
+        if (f.type === "control")
+            buttons.here = { icon: '<i class="fas fa-gamepad"></i>', label: `On Control Node ${here.label}`, callback: () => f };
+        buttons.replace = { icon: '<i class="fas fa-ghost"></i>', label: `Replace ${here.label}`, callback: () => "replace" };
+        if (f.type !== "control")
+            for (const n of nodes)
+                buttons[`node${n.label}`] = { icon: '<i class="fas fa-gamepad"></i>', label: `On Control Node ${n.label}`, callback: () => n.x };
+        buttons.cancel = { icon: '<i class="fas fa-xmark"></i>', label: "Cancel", callback: () => null };
+        const now = f.type === "ice" && f.kind ? f.kind : TYPES[f.type];
+        const content = f.type === "control"
+            ? `<p>Put <strong>${esc(name)}</strong> on the Control Node ${here.label}, or replace the Control Node with a Demon floor?</p>`
+            : `<p>Replace floor ${here.label} (${esc(now)}) with a Demon floor for <strong>${esc(name)}</strong>?${nodes.length ? " Or put the Demon on a Control Node." : ""}</p>`;
+        const pick = await Dialog.wait({ title: "NET Architect", content, buttons, default: f.type === "control" ? "here" : "replace", close: () => null });
+        // the architecture may have changed while the question was open
+        const alive = (x) => this.plan.rows.some(row => row.floors.includes(x));
+        if (!pick || !alive(pick === "replace" ? f : pick))
+            return false;
+        if (pick === "replace") {
+            f.type = "demon";
+            f.dv = null;
+            f.tokens = f.tokens.filter(u => !isIceActor(actorOf(u)));
+            this.setDemon(f, uuid);
+        }
+        else
+            this.setDemon(pick, uuid);
+        return true;
+    }
+    /** right-click on a floor: its menu */
+    onContext(event) {
+        const cell = event.target.closest?.(".cprnet-arch-floor");
+        if (!cell)
+            return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.sel = { row: Number(cell.dataset.row), i: Number(cell.dataset.i) };
+        this.menu = true;
+        this.sub = null;
+        this.render();
     }
     async onClick(event) {
-        const cell = event.target.closest(".cprnet-arch-floor");
         const btn = event.target.closest("[data-arch]");
-        if (cell && !btn) {
-            const sel = { row: Number(cell.dataset.row), i: Number(cell.dataset.i) };
-            const same = this.menu && sel.row === this.sel.row && sel.i === this.sel.i;
-            this.sel = sel;
-            this.menu = !same;
-            this.sub = null;
-            return void this.render();
-        }
         // a click outside the open menu closes it
         if (this.menu && !event.target.closest(".cprnet-arch-menu")) {
             this.menu = false;
@@ -468,6 +620,8 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 f.dv = WITH_DV.has(f.type) ? (f.dv ?? p.dv) : null;
                 f.kind = "";
                 f.tokens = f.tokens.filter(u => !isIceActor(actorOf(u)));
+                if (f.type !== "control")
+                    this.dropDemon(f);
                 this.menu = false;
                 break;
             case "ice":
@@ -479,7 +633,8 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             case "demon":
                 if (!f)
                     return;
-                this.setDemon(f, btn.dataset.uuid);
+                if (!(await this.chooseDemon(f, btn.dataset.uuid)))
+                    return;
                 this.menu = false;
                 break;
             case "dv":
@@ -494,8 +649,10 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 const j = this.sel.i + (act === "left" ? -1 : 1);
                 if (!f || j < 0 || j >= row.floors.length)
                     return;
-                [row.floors[this.sel.i], row.floors[j]] = [row.floors[j], row.floors[this.sel.i]];
-                this.sel.i = j;
+                // like dragging: a branch stays on its floor
+                if (!this.moveFloor(this.sel.row, this.sel.i, this.sel.row, act === "left" ? j : j + 1))
+                    return;
+                this.menu = true;
                 break;
             }
             case "delete":
@@ -600,7 +757,113 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         }
         this.render();
     }
-    onDrop(event) {
+    /** v2.2.1: floors are moved by drag & drop */
+    onDragStart(event) {
+        const cell = event.target.closest?.(".cprnet-arch-floor");
+        if (!cell)
+            return;
+        this.dragging = { row: Number(cell.dataset.row), i: Number(cell.dataset.i) };
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-cprnet-floor", "1");
+        cell.classList.add("is-dragging");
+        if (this.menu) {
+            this.menu = false;
+            this.sub = null;
+            this.element.querySelector(".cprnet-arch-menu")?.remove();
+            this.element.querySelector(".cprnet-arch-floor.is-selected")?.classList.remove("is-selected");
+        }
+    }
+    /** where a dragged floor would land: { row, i } = insert before floor i of that row */
+    dropTarget(event) {
+        // anywhere in a row counts, also the gaps between the floors
+        const line = event.target.closest?.(".cprnet-arch-row"), add = line?.querySelector(".cprnet-arch-add");
+        // below the rows, or left of a branch: a new branch in the column under the mouse
+        const first = this.element.querySelector(".cprnet-arch-floor")?.getBoundingClientRect();
+        const level = first ? Math.max(1, Math.floor((event.clientX - first.left + 5) / (first.width + 10))) : 1;
+        if (line ? level < (this.plan.rows[Number(add?.dataset.row)]?.start ?? 0) - 1 : event.target.closest?.(".cprnet-arch-grid")) {
+            const test = copyOf(this.plan), fresh = this.dragging && branchOff(test, this.dragging.row, this.dragging.i, level);
+            return fresh ? { branch: true, level, start: fresh.start, label: `${ROW(fresh.from.row)}${fresh.from.col + 1}` } : null;
+        }
+        if (!add)
+            return null;
+        const cells = [...line.querySelectorAll(".cprnet-arch-floor")], row = Number(add.dataset.row);
+        const i = cells.filter(c => { const box = c.getBoundingClientRect(); return box.left + box.width / 2 < event.clientX; }).length;
+        return i < cells.length ? { row, i, cell: cells[i], side: "left" } : { row, i, cell: add, side: "end" };
+    }
+    markDrop(target) {
+        for (const x of this.element?.querySelectorAll(".is-drop-left, .is-drop-end") ?? [])
+            x.classList.remove("is-drop-left", "is-drop-end");
+        target?.cell?.classList.add(`is-drop-${target.side}`);
+        const strip = this.element?.querySelector(".cprnet-arch-newrow");
+        strip?.classList.toggle("is-on", !!target?.branch);
+        if (strip && target?.branch) {
+            const [from, ghost] = strip.children;
+            from.style.gridColumn = target.start + 1;
+            from.textContent = `↳ ${target.label}`;
+            ghost.style.gridColumn = target.start + 2;
+        }
+    }
+    onDragOver(event) {
+        if (!this.dragging) {
+            if (event.target.closest?.(".cprnet-arch-floor"))
+                event.preventDefault();
+            return;
+        }
+        const target = this.dropTarget(event);
+        this.markDrop(target);
+        if (target) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "move";
+        }
+    }
+    /** move floor (fr, fi) in front of floor ti of row tr; branches stay on their floor */
+    moveFloor(fr, fi, tr, ti) {
+        const p = this.plan, src = p.rows[fr], f = src?.floors[fi], dst = p.rows[tr];
+        if (!f || !dst)
+            return false;
+        if (fr === tr && (ti === fi || ti === fi + 1))
+            return false;
+        if (fr === 0 && tr !== 0 && src.floors.length === 1)
+            return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
+        // a floor cannot move into a branch that hangs on itself
+        const parents = parentsOf(p);
+        if (rowsOn(p, f, parents).has(dst))
+            return void ui.notifications.warn("NET Architect: a floor cannot move into a branch that starts behind it.");
+        src.floors.splice(fi, 1);
+        dst.floors.splice(fr === tr && ti > fi ? ti - 1 : ti, 0, f);
+        relink(p, parents);
+        return this.movedTo(f);
+    }
+    /** drop below the rows: the floor leaves its row (which closes up) and starts a new branch */
+    moveToBranch(fr, fi, level) {
+        const f = this.plan.rows[fr]?.floors[fi];
+        if (fr === 0 && this.plan.rows[0].floors.length === 1)
+            return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
+        return branchOff(this.plan, fr, fi, level) ? this.movedTo(f) : false;
+    }
+    movedTo(f) {
+        const rows = this.plan.rows;
+        const r = rows.findIndex(x => x.floors.includes(f));
+        this.sel = { row: r, i: rows[r].floors.indexOf(f) };
+        this.menu = false;
+        return true;
+    }
+    async onDrop(event) {
+        if (this.dragging) {
+            event.preventDefault();
+            const from = this.dragging, target = this.dropTarget(event); // (reads this.dragging)
+            this.dragging = null;
+            this.markDrop(null);
+            if (target && (target.branch ? this.moveToBranch(from.row, from.i, target.level) : this.moveFloor(from.row, from.i, target.row, target.i))) {
+                // redraw after "dragend": the browser must not lose the dragged element before its drag is over
+                const draw = () => { if (this.afterDrag === draw) { this.afterDrag = null; this.render(); } };
+                this.afterDrag = draw;
+                setTimeout(draw, 300);
+            }
+            else
+                this.element.querySelector(".is-dragging")?.classList.remove("is-dragging");
+            return;
+        }
         const cell = event.target.closest?.(".cprnet-arch-floor");
         if (!cell)
             return;
@@ -618,8 +881,10 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const actor = actorOf(data.uuid), f = this.floor;
         if (isIceActor(actor))
             this.setIce(f, data.uuid);
-        else if (isDemonActor(actor))
-            this.setDemon(f, data.uuid);
+        else if (isDemonActor(actor)) {
+            if (!(await this.chooseDemon(f, data.uuid)))
+                return;
+        }
         else {
             ui.notifications.info(`NET Architect: ${actor?.name ?? "This actor"} is no Black ICE or Demon – placed above the floor anyway.`);
             f.tokens.push(data.uuid);
