@@ -29,13 +29,11 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 **By hand:** you can still build the scene yourself (e.g. with the system's NET Architecture item). Only scenes in a folder named `Net` (or its subfolders) are recognised. Place the Black ICE and Demon tokens above their floors and **never place a Demon on Floor 1**.
 
 <img width="590" height="834" alt="image" src="https://github.com/user-attachments/assets/5a17183b-4070-479c-aa8e-f2aa9b631cb9" />
-<img width="1082" height="667" alt="image" src="https://github.com/user-attachments/assets/e3f24737-e17d-45ef-8dfe-ffab52d29ba3" />
-<img width="305" height="950" alt="image" src="https://github.com/user-attachments/assets/afc79f83-ee11-4fff-b810-8cf4de2a908e" />
 <img width="927" height="382" alt="image" src="https://github.com/user-attachments/assets/7777f9eb-6a8d-41f4-9463-42dfe08c267d" />
 <img width="907" height="360" alt="image" src="https://github.com/user-attachments/assets/e341c9ab-f0f9-4054-8053-dd7644af3b23" />
-<img width="513" height="369" alt="image" src="https://github.com/user-attachments/assets/4b6a92ff-72f5-4935-afc6-edb8b6378f5a" />
+<img width="504" height="399" alt="image" src="https://github.com/user-attachments/assets/517c533c-01c5-43dc-b5fd-423cd2f639b3" />
 <img width="289" height="686" alt="image" src="https://github.com/user-attachments/assets/4c70e548-911d-484c-a67c-51a0286af279" />
-<img width="510" height="546" alt="Screenshot 2026-11-27 185309" src="https://github.com/user-attachments/assets/7b66e3f3-2c1c-48d7-b888-684f8cb1aa94" />
+
 
 ## Features
 - **NET Architect** (GM): button in the Scenes tab, or right-click the folder `Net` → **New NET Architecture**
