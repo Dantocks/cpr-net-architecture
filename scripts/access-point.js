@@ -702,6 +702,26 @@ async function resetPositions(scene) {
         await scene.updateEmbeddedDocuments("Token", changed, freeMove(changed.map(u => u._id), { animate: false }));
     return changed.length;
 }
+/** v2.6.1, GM ("Reset Net Arch"): no Black ICE / Demon is defeated any more – neither its status nor its combatants. Returns
+ *  how many were */
+async function clearDefeated(scene) {
+    if (!game.user?.isGM || !scene)
+        return 0;
+    const dead = CONFIG.specialStatusEffects.DEFEATED;
+    let cleared = 0;
+    for (const token of Array.from(scene.tokens ?? []).filter(isIce)) {
+        const combatants = Array.from(game.combats ?? []).flatMap(c => Array.from(c.combatants ?? [])).filter(c => c.defeated && c.tokenId === token.id);
+        const marked = !!token.actor?.statuses?.has(dead);
+        if (!marked && !combatants.length)
+            continue;
+        for (const c of combatants)
+            await c.update({ defeated: false });
+        if (marked)
+            await token.actor.toggleStatusEffect(dead, { active: false });
+        cleared++;
+    }
+    return cleared;
+}
 /** GM ("Reset Net Arch"): programs locked for the run ("used" / "destroyed") can be rezzed again – returns for how many Netrunners */
 async function clearProgramLocks(scene) {
     if (!game.user?.isGM || !scene)
@@ -1262,7 +1282,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         <button type="button" class="cprnet-netview-gm" data-net-reveal title="Reveal everything: every floor, arrow, Black ICE and Demon of this architecture becomes visible (&quot;Reset Net Arch&quot; hides it again). Hidden drawings, like your notes, stay hidden"><i class="fas fa-eye"></i> Reveal everything</button>
         <button type="button" class="cprnet-netview-gm" data-net-savestart title="Save the current positions of all Black ICE / Demons as the start for &quot;Reset Net Arch&quot;"><i class="fas fa-floppy-disk"></i> Save Start</button>
         <span class="cprnet-netview-sep"></span>
-        <button type="button" class="cprnet-netview-gm" data-net-start title="Reset the architecture: all Black ICE / Demons back to their start positions, all Netrunners back to the first floor, every Password blocks again, every Black ICE / Demon has full REZ, used / destroyed programs of the Netrunners can be rezzed again, inactive player tokens are removed and everything except the first floor is hidden"><i class="fas fa-rotate-left"></i> Reset Net Arch</button>
+        <button type="button" class="cprnet-netview-gm" data-net-start title="Reset the architecture: all Black ICE / Demons back to their start positions, all Netrunners back to the first floor, every Password blocks again, every Black ICE / Demon has full REZ and is no longer defeated, used / destroyed programs of the Netrunners can be rezzed again, inactive player tokens are removed and everything except the first floor is hidden"><i class="fas fa-rotate-left"></i> Reset Net Arch</button>
         <button type="button" class="cprnet-netview-gm" data-net-unplug title="Kick every player token out of this NET architecture: each Netrunner jacks out (with its Jack Out summary), every other player token is removed – only Black ICE and Demons stay"><i class="fas fa-plug-circle-minus"></i> Unplug all Netrunners</button>
         </div>` : ""}`;
     }
@@ -1317,7 +1337,8 @@ class NetView extends foundry.applications.api.ApplicationV2 {
             const unlocked = await clearProgramLocks(this.scene); // v2.0.2: used / destroyed programs are free again
             const hidden = await hideAllButEntry(this.scene, this.data);
             const healed = await restoreRez(this.scene); // every Black ICE / Demon back to full REZ
-            ui.notifications.info(`NET Architecture reset: ${removed} inactive player token(s) removed, ${moved} token(s) back at their start positions, ${healed} Black ICE / Demon(s) back to full REZ, program locks cleared for ${unlocked} Netrunner(s), ${hidden} tile(s) / token(s) hidden – only the first floor is visible.`);
+            const revived = await clearDefeated(this.scene); // … and none of them defeated
+            ui.notifications.info(`NET Architecture reset: ${removed} inactive player token(s) removed, ${moved} token(s) back at their start positions, ${healed} Black ICE / Demon(s) back to full REZ, ${revived} no longer defeated, program locks cleared for ${unlocked} Netrunner(s), ${hidden} tile(s) / token(s) hidden – only the first floor is visible.`);
         })().catch(report));
         // GM: everyone out – Netrunners jack out (their summaries are posted), other player tokens are removed; ICE stays
         footer.querySelector("[data-net-unplug]")?.addEventListener("click", () => void (async () => {
