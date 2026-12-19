@@ -423,7 +423,7 @@
 /* ---------- v1.5.0: active token, keyboard focus, menus ---------- */
 /* drawn in scene units – the view scales it like the token */
 .cprnet-netview .cprnet-netview-token.is-active { outline: 8px solid var(--cprnet-active-color, #f2c14e); outline-offset: 6px; border-radius: 8px; box-shadow: 0 0 40px 12px color-mix(in srgb, var(--cprnet-active-color, #f2c14e) 60%, transparent); z-index: 3; }
-.cprnet-netview .cprnet-netview-token.is-active::after { content: ""; position: absolute; inset: -22px; border-radius: 12px; border: 4px solid var(--cprnet-active-color, #f2c14e); animation: cprnet-active-pulse 1.6s ease-in-out infinite; pointer-events: none; }
+.cprnet-netview .cprnet-netview-token.is-active::after { content: ""; position: absolute; inset: -22px; border-radius: 12px; border: 4px solid var(--cprnet-pulse-color, var(--cprnet-active-color, #f2c14e)); animation: cprnet-active-pulse 1.6s ease-in-out infinite; pointer-events: none; }
 @keyframes cprnet-active-pulse { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
 .cprnet-netview .cprnet-netview-token.is-controllable { cursor: pointer; }
 /* the footer chip: who acts in this window */

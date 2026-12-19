@@ -2,7 +2,7 @@
   "id": "cpr-net-architecture",
   "title": "Easy Net Arch (Cyberpunk RED)",
   "description": "Cyberpunk RED NET Architectures: Access Points, Jack In / Jack Out, a live NET window with floors, Black ICE and Demons, and all NET actions with chat cards. Bring your own NET scenes (scene folder \"Net\"). Made with Claude.ai.",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "authors": [
     {
       "name": "Dantocks",
@@ -34,7 +34,7 @@
   "socket": true,
   "url": "https://github.com/Dantocks/cpr-net-architecture",
   "manifest": "https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module.json",
-  "download": "https://github.com/Dantocks/cpr-net-architecture/releases/download/v2.5.0/cpr-net-architecture_v2.5.0.zip",
+  "download": "https://github.com/Dantocks/cpr-net-architecture/releases/download/v2.5.1/cpr-net-architecture_v2.5.1.zip",
   "readme": "https://github.com/Dantocks/cpr-net-architecture#readme",
   "license": "LICENSE"
 }

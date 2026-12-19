@@ -1039,6 +1039,12 @@ const ACTIVE_COLOR = "#f2c14e";
 function applyActiveColor(element) {
     const color = foundry.utils.Color.from(game.settings.get(MODULE, "netActiveColor"));
     element?.style.setProperty("--cprnet-active-color", color.valid ? color.css : ACTIVE_COLOR);
+    // v2.5.1: the pulsing outer frame has a colour of its own (empty: the same as the thick one)
+    const pulse = foundry.utils.Color.from(game.settings.get(MODULE, "netPulseColor"));
+    if (pulse.valid)
+        element?.style.setProperty("--cprnet-pulse-color", pulse.css);
+    else
+        element?.style.removeProperty("--cprnet-pulse-color");
 }
 /** v2.1.0: a window of the new kind (ApplicationV2) – title bar with ⋮ menu, Copy UUID and Close like every V13 window */
 class NetView extends foundry.applications.api.ApplicationV2 {
@@ -2512,9 +2518,16 @@ export function registerAccessPoints() {
     });
     // v2.1.2: the GM picks (for everyone) the colour of the frame around the active token (and of the "Active" chip)
     game.settings.register(MODULE, "netActiveColor", {
-        name: "NET: active token colour",
-        hint: "Colour of the frame around the active token in the NET window and of the \"Active\" box below it – for everyone.",
+        name: "NET: active token colour – thick frame",
+        hint: "Colour of the thick frame (and its glow) around the active token in the NET window and of the \"Active\" box below it – for everyone.",
         scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: ACTIVE_COLOR }), default: ACTIVE_COLOR,
+        onChange: () => { for (const view of views.values())
+            applyActiveColor(view.element); },
+    });
+    game.settings.register(MODULE, "netPulseColor", {
+        name: "NET: active token colour – pulsing frame",
+        hint: "Colour of the thin, pulsing frame around it – for everyone. Empty: the same colour as the thick frame.",
+        scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: true, initial: null }), default: null,
         onChange: () => { for (const view of views.values())
             applyActiveColor(view.element); },
     });
@@ -2596,7 +2609,7 @@ export function registerAccessPoints() {
     game.settings.register(MODULE, "netPathfinderReveal", {
         name: "NET: Pathfinder reveals floors",
         hint: "Core rules (p. 199-200): a Pathfinder roll reveals as many floors behind the Netrunner as its total, up to and including the first uncracked Password with a higher DV. The players don't see the DVs until a Netrunner enters the floor. Black ICE, Demons and arrows are revealed with their floor. Off: the GM reveals floors by hand.",
-        scope: "world", config: true, type: Boolean, default: false,
+        scope: "world", config: true, type: Boolean, default: true,
     });
     Hooks.on("createChatMessage", (message) => { void drawMap(message).catch(error => console.error(MODULE, "Pathfinder", error)); });
     // NET Actions counter: show the new value in the Netrunner's window(s)
