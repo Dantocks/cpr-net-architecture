@@ -3,6 +3,9 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.2.3: NET Architect: only changes the rules allow (no branch before floor 2, one Demon per six floors, Root always ends the longest way); "Build scene" needs
+ *   3–18 floors and one longest way. New defaults: 4 floors with Root (Root counts now);
+ *   Branches, Black ICE, Control Nodes and Files are dropdowns: Random (default), 0-4 or Custom.
  * v2.2.2: NET Architect: a dragged floor stays where it is dropped – several separate branches can share one row; branches
  *   that would cross or touch move to another row by themselves. The NET window reads separate branches in one row correctly.
  * v2.2.1: NET Architect: the floor menu opens with a right-click; floors are moved by drag & drop (within a row, into another one,

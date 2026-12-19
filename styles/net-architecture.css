@@ -583,6 +583,8 @@
 .cprnet-architect .cprnet-arch-foot { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-top: 1px solid #1d3a40; }
 .cprnet-architect .cprnet-arch-hints { flex: 1 1 auto; color: #7fd9a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cprnet-architect .cprnet-arch-hints.has-hints { color: #ffb347; }
+.cprnet-architect .cprnet-arch-hints.has-stops { color: #ff6b6b; }
+.cprnet-architect .cprnet-arch-foot button:disabled, .cprnet-architect .cprnet-arch-menu button:disabled { opacity: .45; cursor: not-allowed; }
 .cprnet-arch-open { flex: 0 0 100%; }
 .cprnet-architect .cprnet-arch-menu { position: absolute; z-index: 5; width: 220px; max-height: calc(100% - 8px); overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 6px; background: #0a171c; border: 1px solid #64f1df; border-radius: 4px; box-shadow: 0 4px 14px #000c; }
 .cprnet-architect .cprnet-arch-menu header { display: flex; justify-content: space-between; align-items: center; color: #64f1df; padding: 0 2px 2px; }
@@ -599,3 +601,5 @@
 .cprnet-architect .cprnet-arch-floor.is-drop-left { box-shadow: -6px 0 0 -1px var(--cprnet-active-color, #f2c14e); }
 .cprnet-architect .cprnet-arch-ghost { z-index: 1; pointer-events: none; text-align: center; background: #0a171c; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--cprnet-active-color, #f2c14e); border: 1px dashed var(--cprnet-active-color, #f2c14e); border-radius: 4px; }
 .cprnet-architect .cprnet-arch-floor.is-drop-right { box-shadow: 6px 0 0 -1px var(--cprnet-active-color, #f2c14e); }
+.cprnet-architect .cprnet-arch-ghost.is-blocked { color: #ff6b6b; border-color: #ff6b6b; }
+.cprnet-architect .cprnet-arch-floor.is-drop-blocked { outline: 2px dashed #ff6b6b; cursor: not-allowed; }

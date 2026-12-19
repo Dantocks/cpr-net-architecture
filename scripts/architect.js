@@ -30,6 +30,8 @@ const actorOf = (uuid) => (uuid ? fromUuidSync(uuid) : null);
 /** a random architecture: main row with Passwords in front of the branches (like the system's own NET examples),
  *  Control Nodes and Files preferably at the end of the branches, Black ICE spread over the rest, the Demon on a
  *  Control Node (never on Floor 1) or on a floor of its own, Root at the end of the main row.
+ *  v2.2.3: "Floors" is the length of the main row with Root; the main row is the one longest way; the first two floors
+ *  (the lobby, Core p. 211) get Files, Passwords, Skunk, Wisp or Killer as long as the numbers allow it.
  *  v2.2.1: no two Passwords and no two Black ICE of the same type in a row – several tries, the best one counts */
 export function generatePlan(g) {
     const ice = netActors().filter(isIceActor), named = ice.filter(a => tileName(a, ICE_TILES));
@@ -40,12 +42,13 @@ export function generatePlan(g) {
         if (!demon)
             ui.notifications.warn(`NET Architect: no ${g.demon === "any" ? "Demon" : g.demon[0].toUpperCase() + g.demon.slice(1)} actor in the Actors tab – the Demon is left out.`);
     }
-    if (g.ice > 0 && !ice.length)
+    g = { ...g, branches: rollBranches(g) };
+    if ((g.ice === "random" || g.ice > 0) && !ice.length)
         ui.notifications.warn("NET Architect: no Black ICE actor in the Actors tab – the Black ICE floors get no token.");
     const iceActors = named.length ? named : ice;
     let best = null;
     for (let n = 0; n < 30 && !(best?.cost === 0); n++) {
-        const plan = rollPlan(g, iceActors, demon);
+        const plan = rollPlan({ ...g, ...rollContents(g, !!demon) }, iceActors, demon);
         if (!best || plan.cost < best.cost)
             best = plan;
     }
@@ -53,8 +56,43 @@ export function generatePlan(g) {
         ui.notifications.info("NET Architect: some Passwords or Black ICE of the same type still follow each other – fewer floors or more (different) contents avoid that.");
     return best.rows;
 }
+/** "random" branches like the book (Core p. 210): a d10 of 7 or more is a branch, then roll again; 18 floors at most */
+function rollBranches(g) {
+    if (g.branches !== "random")
+        return g.branches;
+    const room = g.floors < 4 ? 0 : Math.min(6, 18 - g.floors);
+    let n = 0;
+    while (n < room && rand(10) >= 6)
+        n++;
+    return n;
+}
+/** "random" Black ICE, Control Nodes and Files share the floors the set numbers leave free, the rest are Passwords;
+ *  at least one File or Control Node when there is room */
+function rollContents(g, demon) {
+    const keys = ["ice", "nodes", "files"], open = keys.filter(k => g[k] === "random");
+    const out = Object.fromEntries(keys.map(k => [k, open.includes(k) ? 0 : Math.max(0, Number(g[k]) || 0)]));
+    const room = g.floors - (g.root ? 1 : 0) - (demon && (g.demonFloor || g.nodes === 0) ? 1 : 0);
+    let left = room - out.ice - out.nodes - out.files;
+    const goals = demon && !g.demonFloor && open.includes("nodes") ? ["nodes"] : open.filter(k => k !== "ice");
+    if (left > 0 && goals.length && (goals.length === 1 && demon || !(out.nodes + out.files))) {
+        out[goals[rand(goals.length)]]++;
+        left--;
+    }
+    let passwords = 0;
+    for (; open.length && left > 0; left--) {
+        const pick = [...open, ...(passwords < Math.floor(room / 2) ? ["password"] : [])];
+        const k = pick[rand(pick.length)];
+        if (k === "password")
+            passwords++;
+        else
+            out[k]++;
+    }
+    // floors the branches add: not only Passwords
+    return { ...out, passwords, fill: open.map(k => ({ ice: "ice", nodes: "control", files: "file" })[k]) };
+}
 /** two neighbours that should not follow each other */
 const sameKind = (a, b) => !!a && !!b && a.type === b.type && (a.type === "password" || (a.type === "ice" && iceName(a) === iceName(b)));
+const inLobby = (f) => f.type === "file" || f.type === "password" || (f.type === "ice" && /\b(skunk|wisp|killer)\b/i.test(iceName(f)));
 const iceName = (f) => f.kind || actorOf(f.tokens[0])?.name || "";
 /** one try: { rows, cost, repeats } */
 function rollPlan(g, iceActors, demon) {
@@ -63,20 +101,26 @@ function rollPlan(g, iceActors, demon) {
     const ownFloor = !!demon && (g.demonFloor || !(g.nodes > 0));
     if (ownFloor)
         contents.push("demon");
-    const main = Math.max(2, Math.min(16, Number(g.floors) || 6));
     const branches = Math.max(0, Math.min(6, Number(g.branches) || 0));
-    // branch parents: floors 2 … n-1 of the main row; the rightmost branch takes the top row, so no branch crosses another
+    // main: the floors of the main row without Root; with branches it must stay longer than the shortest possible branch
+    const root = g.root ? 1 : 0;
+    const main = Math.max(branches ? 4 : 3, Math.min(18, Number(g.floors) || 4)) - root;
+    // branch parents: from floor 2 of the main row on; the rightmost branch takes the top row, so no branch crosses another
     const parents = [];
     for (let b = 0; b < branches; b++)
-        parents.push(1 + rand(Math.max(1, main - 2)));
+        parents.push(1 + rand(Math.max(1, main + root - 3)));
     parents.sort((a, b) => b - a);
     const rows = [{ from: null, start: 0, floors: Array.from({ length: main }, () => null) }];
     for (const col of parents)
         rows.push({ from: { row: 0, col }, start: col + 1, floors: [null] });
     // more contents than floors: longer branches, then a longer main row
     let free = rows.reduce((n, r) => n + r.floors.length, 0) - new Set(parents).size;
-    for (let r = 1; free < contents.length && r < rows.length; r++, free++)
-        rows[r].floors.push(null);
+    for (const row of rows.slice(1)) {
+        if (free >= contents.length || row.start + row.floors.length + 1 >= main + root)
+            continue;
+        row.floors.push(null);
+        free++;
+    }
     while (free < contents.length) {
         rows[0].floors.push(null);
         free++;
@@ -97,7 +141,7 @@ function rollPlan(g, iceActors, demon) {
     for (const col of parents)
         rows[0].floors[col] = make("password");
     const spots = rows.flatMap((row, r) => row.floors.map((f, i) => (f ? null : { r, i }))).filter(Boolean);
-    const pool = shuffle([...contents, ...Array(spots.length - contents.length).fill("password")].map(make));
+    const pool = shuffle([...contents, ...Array.from({ length: spots.length - contents.length }, (_, k) => (k < g.passwords || !g.fill?.length ? "password" : g.fill[rand(g.fill.length)]))].map(make));
     for (const s of spots)
         rows[s.r].floors[s.i] = pool.pop();
     if (demon && !ownFloor) {
@@ -110,6 +154,7 @@ function rollPlan(g, iceActors, demon) {
     const repeats = () => rows.reduce((n, row) => n + row.floors.filter((f, i) => sameKind(f, i ? row.floors[i - 1] : row.from && rows[0].floors[row.from.col])).length, 0);
     const cost = () => repeats() * 10
         + goals.filter(s => !["control", "file"].includes(rows[s.r].floors[s.i].type)).length
+        + rows[0].floors.slice(0, 2).filter(f => !inLobby(f)).length * 3
         + (rows[0].floors[0].tokens.some(u => isDemonActor(actorOf(u))) ? 1000 : 0);
     // swap floors (or the type of a Black ICE) as long as it does not get worse
     const least = Math.max(0, goals.length - Math.max(0, g.nodes) - Math.max(0, g.files));
@@ -241,6 +286,81 @@ function settle(p, keep) {
     }
     packLines(p);
 }
+// v2.2.3: the rules of building an architecture (Core p. 210, 218)
+const EARLY = "no branch before the second floor of the main row (Core p. 210)";
+const startsEarly = (p) => p.rows.some(row => row.from && row.from.row === 0 && row.from.col < 1);
+const hasDemon = (f) => f.type === "demon" || f.tokens.some(u => isDemonActor(actorOf(u)));
+const allFloors = (p) => p.rows.flatMap(row => row.floors);
+/** one Demon per six floors – a smaller architecture may have one, too */
+const demonLimit = (p) => Math.max(1, Math.ceil(allFloors(p).length / 6));
+const ROOT = "Root is always the end of the longest way";
+const rootOf = (p) => allFloors(p).find(f => f.type === "root");
+/** Root goes to the end of the longest way (measured without Root; of two equally long ones it keeps its own);
+ *  returns "" or the reason why not */
+function seatRoot(p) {
+    const f = rootOf(p), row = f && p.rows.find(x => x.floors.includes(f));
+    if (!f || allFloors(p).length < 2)
+        return "";
+    const parents = parentsOf(p);
+    if (rowsOn(p, f, parents).size)
+        return `${ROOT}, no branch starts behind it`;
+    // a branch with nothing but Root belongs to the way it starts from
+    const home = row.floors.length > 1 ? row : p.rows.find(x => x.floors.includes(parents.get(row)));
+    if (!home)
+        return ROOT;
+    row.floors.splice(row.floors.indexOf(f), 1);
+    relink(p, parents);
+    const depth = (x) => x.start + x.floors.length, deepest = Math.max(...p.rows.map(depth)), ends = p.rows.filter(x => depth(x) === deepest);
+    const seat = ends.includes(home) ? home : ends[0];
+    seat.floors.push(f);
+    relink(p, parents);
+    settle(p);
+    return "";
+}
+/** Root may be set by hand at the end of a longest way, as long as there is none */
+const rootFits = (p, row, i) => !rootOf(p) && i === row.floors.length - 1 && row.start + row.floors.length === Math.max(...p.rows.map(x => x.start + x.floors.length));
+/** try a change on a copy: takes it over only when the rules allow it; returns "" or the reason */
+function tryChange(p, change) {
+    const test = copyOf(p), ids = new Map(allFloors(p).map((x, k) => [x, k]));
+    const reason = change(test) || seatRoot(test) || (startsEarly(test) ? EARLY : "") || (shapeOf(test, ids) === shapeOf(p, ids) ? ROOT : "");
+    if (!reason)
+        p.rows = test.rows;
+    return reason;
+}
+/** what keeps the scene from being built */
+export function blockersOf(p) {
+    const out = [], n = allFloors(p).length, depths = p.rows.map(row => row.start + row.floors.length), deepest = Math.max(...depths);
+    if (startsEarly(p))
+        out.push(`Not allowed: ${EARLY}.`);
+    if (n < 3 || n > 18)
+        out.push(`${n} floor${n === 1 ? "" : "s"} – an architecture has 3 to 18 (Core p. 210).`);
+    if (depths.filter(d => d === deepest).length > 1)
+        out.push(`${p.rows.filter((row, k) => depths[k] === deepest).map(row => labelOf(row, row.floors.length - 1)).join(" and ")} end equally deep – one way must be the longest (Core p. 210).`);
+    const demons = p.rows.reduce((k, row) => k + row.floors.filter(hasDemon).length, 0);
+    if (demons > demonLimit(p))
+        out.push(`${demons} Demons on ${n} floors – at most one per six floors (Core p. 218).`);
+    p.rows.forEach(row => row.floors.forEach((f, i) => {
+        if (f.tokens.filter(u => isDemonActor(actorOf(u))).length > 1)
+            out.push(`${labelOf(row, i)}: only one Demon per floor (Core p. 218).`);
+        if (f.tokens.filter(u => isIceActor(actorOf(u))).length > 3)
+            out.push(`${labelOf(row, i)}: at most three Black ICE per floor (Core p. 218).`);
+    }));
+    return out;
+}
+/** floor (fr, fi) in front of floor ti of row tr; branches stay on their floor; returns "" or the reason why not */
+function insertAt(p, fr, fi, tr, ti) {
+    const src = p.rows[fr], f = src.floors[fi], dst = p.rows[tr];
+    if (fr === 0 && tr !== 0 && src.floors.length === 1)
+        return "the main row needs at least one floor";
+    const parents = parentsOf(p);
+    if (rowsOn(p, f, parents).has(dst))
+        return "a floor cannot move into a branch that starts behind it";
+    src.floors.splice(fi, 1);
+    dst.floors.splice(fr === tr && ti > fi ? ti - 1 : ti, 0, f);
+    relink(p, parents);
+    settle(p, p.rows.find(row => row.floors.includes(f)));
+    return "";
+}
 /** floor (fr, fi) goes to a free cell (line, level; 0 = main row / first column); returns its row, null when not possible.
  *  A neighbour on the left takes it on, otherwise it starts a branch there; a neighbour on the right follows it. */
 function placeAt(p, fr, fi, line, level) {
@@ -257,8 +377,8 @@ function placeAt(p, fr, fi, line, level) {
         seat = p.rows[0];
         seat.floors.push(f);
     }
-    // no floor to start from there: the nearest column that has one
-    const tries = [level, ...Array.from({ length: 60 }, (_, k) => [level - k - 1, level + k + 1]).flat()].filter(col => col >= 1);
+    // no floor to start from there: the nearest column that has one (a branch starts behind the second floor at the earliest)
+    const tries = [level, ...Array.from({ length: 60 }, (_, k) => [level - k - 1, level + k + 1]).flat()].filter(col => col >= 2);
     for (const col of seat ? [] : tries) {
         const here = at(col), left = at(col - 1), right = at(col + 1);
         if (here) {
@@ -274,7 +394,7 @@ function placeAt(p, fr, fi, line, level) {
         }
         else {
             const above = p.rows.filter(row => row.line < line && covers(row, col - 1)).sort((a, b) => b.line - a.line)[0];
-            if (!above)
+            if (!above || above.floors[col - 1 - above.start].type === "root")
                 continue;
             seat = right ?? { from: null, start: 0, line, floors: [] };
             seat.floors.unshift(f);
@@ -344,24 +464,14 @@ export function layoutOf(plan) {
 // ---------- rule hints (Core / Going Quiet as summarised in the rules journal) ----------
 export function hintsOf(plan) {
     const out = [], all = plan.rows.flatMap((row, r) => row.floors.map((f, i) => ({ f, label: labelOf(row, i), first: r === 0 && i === 0 })));
-    const demonsOn = (f) => Math.max(f.tokens.filter(u => isDemonActor(actorOf(u))).length, f.type === "demon" ? 1 : 0);
-    let demons = 0;
     for (const { f, label, first } of all) {
-        const d = demonsOn(f);
-        demons += d;
-        if (d && first)
-            out.push(`${label}: never put a Demon on Floor 1.`);
-        if (d > 1)
-            out.push(`${label}: only one Demon per floor.`);
-        if (f.tokens.filter(u => isIceActor(actorOf(u))).length > 3)
-            out.push(`${label}: at most three Black ICE per floor.`);
+        if (first && hasDemon(f))
+            out.push(`${label}: better no Demon on Floor 1.`);
         if (f.tokens.some(u => !actorOf(u)))
             out.push(`${label}: a token's actor no longer exists.`);
         if (WITH_DV.has(f.type) && !Number.isFinite(Number(f.dv ?? NaN)))
             out.push(`${label}: no DV.`);
     }
-    if (demons > Math.max(1, Math.ceil(all.length / 6)))
-        out.push(`${demons} Demons on ${all.length} floors – at most one per six floors.`);
     return out;
 }
 
@@ -398,6 +508,9 @@ export async function buildScene(plan, folderId) {
         return;
     if (!plan.rows[0]?.floors.length)
         return void ui.notifications.warn("NET Architect: the architecture has no floor.");
+    const [blocked] = blockersOf(plan);
+    if (blocked)
+        return void ui.notifications.warn(`NET Architect: ${blocked}`);
     const layout = layoutOf(plan);
     let folder = netFolder(folderId);
     if (!folder)
@@ -433,10 +546,11 @@ export async function buildScene(plan, folderId) {
 }
 
 // ---------- window ----------
-const DEFAULTS = { floors: 6, branches: 1, ice: 2, nodes: 2, files: 1, demon: "none", root: true, demonFloor: false };
+const DEFAULTS = { floors: 4, branches: "random", ice: "random", nodes: "random", files: "random", demon: "none", root: true, demonFloor: false };
 export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     plan;
     gen = { ...DEFAULTS };
+    custom = new Set(); // numbers typed in by hand ("Custom…")
     sel = { row: 0, i: 0 };
     marked = ""; // the drop marker on screen
     afterDrag = null; // redraws once the drag is over
@@ -454,7 +568,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         id: "cprnet-architect",
         classes: ["cprnet-architect", "themed", "theme-dark"],
         window: { title: "NET Architect", icon: "fa-solid fa-network-wired", resizable: true, minimizable: true },
-        position: { width: 1020, height: 640 },
+        position: { width: 1140, height: 640 },
     };
     get floor() { return this.plan.rows[this.sel.row]?.floors[this.sel.i]; }
     async _renderHTML() {
@@ -510,7 +624,9 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     }
     bodyHTML() {
         const g = this.gen, p = this.plan;
-        const num = (key, label, min, max) => `<label>${label} <input type="number" data-gen="${key}" value="${g[key]}" min="${min}" max="${max}" step="1"></label>`;
+        const num = (key, label, min, max, title = "") => `<label${title ? ` title="${title}"` : ""}>${label} <input type="number" data-gen="${key}" value="${g[key]}" min="${min}" max="${max}" step="1"></label>`;
+        const pick = (key, label, max) => this.custom.has(key) ? num(key, label, 0, max, "Empty: back to Random")
+            : `<label>${label} <select data-gen="${key}">${[["random", "Random"], ...[0, 1, 2, 3, 4].map(n => [n, n]), ["custom", "Custom…"]].map(([v, l]) => `<option value="${v}" ${g[key] === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
         const demonOpts = [["none", "No Demon"], ["imp", "Imp"], ["efreet", "Efreet"], ["balron", "Balron"], ["any", "Any Demon"]]
             .map(([v, l]) => `<option value="${v}" ${g.demon === v ? "selected" : ""}>${l}</option>`).join("");
         const head = `<section class="cprnet-arch-head">
@@ -519,16 +635,16 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         <label class="cprnet-arch-check"><input type="checkbox" data-plan="animated" ${p.animated ? "checked" : ""}> animated</label>
       </section>
       <section class="cprnet-arch-gen">
-        ${num("floors", "Floors", 2, 16)}${num("branches", "Branches", 0, 6)}${num("ice", "Black ICE", 0, 12)}${num("nodes", "Control Nodes", 0, 12)}${num("files", "Files", 0, 12)}
+        ${num("floors", "Floors", 3, 18, "Length of the main row, Root included – branches come on top")}${pick("branches", "Branches", 6)}${pick("ice", "Black ICE", 12)}${pick("nodes", "Control Nodes", 12)}${pick("files", "Files", 12)}
         <label><select data-gen="demon">${demonOpts}</select></label>
         <label class="cprnet-arch-check"><input type="checkbox" data-gen="root" ${g.root ? "checked" : ""}> Root</label>
         <label class="cprnet-arch-check" title="On: the Demon always gets a floor of its own. Off: it sits on a Control Node when there is one."><input type="checkbox" data-gen="demonFloor" ${g.demonFloor ? "checked" : ""}> Demon floor</label>
         <button type="button" data-arch="generate" title="Roll a new architecture – replaces the current one"><i class="fas fa-dice-d10"></i> Generate</button>
       </section>`;
-        const hints = hintsOf(p);
+        const stops = blockersOf(p), hints = [...stops, ...hintsOf(p)];
         const foot = `<footer class="cprnet-arch-foot">
-        <span class="cprnet-arch-hints ${hints.length ? "has-hints" : ""}" title="${esc(hints.join("\n"))}">${hints.length ? `<i class="fas fa-triangle-exclamation"></i> ${esc(hints[0])}${hints.length > 1 ? ` (+${hints.length - 1})` : ""}` : `<i class="fas fa-check"></i> No rule hints`}</span>
-        <button type="button" data-arch="build"><i class="fas fa-hammer"></i> Build scene</button>
+        <span class="cprnet-arch-hints ${stops.length ? "has-stops" : hints.length ? "has-hints" : ""}" title="${esc(hints.join("\n"))}">${hints.length ? `<i class="fas fa-${stops.length ? "ban" : "triangle-exclamation"}"></i> ${esc(hints[0])}${hints.length > 1 ? ` (+${hints.length - 1})` : ""}` : `<i class="fas fa-check"></i> No rule hints`}</span>
+        <button type="button" data-arch="build" ${stops.length ? `disabled title="${esc(stops.join("\n"))}"` : ""}><i class="fas fa-hammer"></i> Build scene</button>
       </footer>`;
         return head + `<div class="cprnet-arch-main"><div class="cprnet-arch-grid">${this.gridHTML()}</div>${this.menuHTML()}</div>` + foot;
     }
@@ -565,7 +681,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const all = netActors(), ice = all.filter(isIceActor), demons = all.filter(isDemonActor);
         const named = (test) => f.tokens.map(actorOf).filter(a => a && test(a)).map(a => a.name).join(", ");
         const iceNow = f.type === "ice" ? (named(isIceActor) || "no token") : "", demonNow = named(isDemonActor) || (f.type === "demon" ? "no token" : "");
-        const typeBtn = (t, icon) => `<button type="button" data-arch="type" data-type="${t}" class="${f.type === t ? "is-on" : ""}"><i class="fas ${icon}"></i> ${TYPES[t]}</button>`;
+        const typeBtn = (t, icon) => `<button type="button" data-arch="type" data-type="${t}" class="${f.type === t ? "is-on" : ""}" ${t === "root" && f.type !== "root" && !rootFits(this.plan, row, this.sel.i) ? `disabled title="${ROOT}${rootOf(this.plan) ? " – there is one already" : ""}"` : ""}><i class="fas ${icon}"></i> ${TYPES[t]}</button>`;
         const list = (kind, actors, none) => `<div class="cprnet-arch-sublist">${actors.map(a => `<button type="button" data-arch="${kind}" data-uuid="${a.uuid}" class="${f.tokens.includes(a.uuid) ? "is-on" : ""}">${esc(a.name)}</button>`).join("")
             || `<small>No ${kind === "ice" ? "Black ICE" : "Demon"} actors in the Actors tab</small>`}${none}</div>`;
         const others = f.tokens.filter(u => { const a = actorOf(u); return !a || !(isIceActor(a) || isDemonActor(a)) || f.tokens.filter(x => isIceActor(actorOf(x))).length > 1; });
@@ -579,7 +695,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         ${WITH_DV.has(f.type) ? `<div class="cprnet-arch-dv">DV ${DVS.map(d => `<button type="button" data-arch="dv" data-dv="${d}" class="${Number(f.dv) === d ? "is-on" : ""}">${d}</button>`).join("")}<input type="number" data-floor="dv" value="${f.dv ?? ""}" min="1" max="30" step="1" title="Any DV"></div>` : ""}
         ${others.length ? `<div class="cprnet-arch-tokens">${f.tokens.map((u, k) => `<div class="cprnet-arch-token">${esc(actorOf(u)?.name ?? "missing actor")}<button type="button" data-arch="deltoken" data-k="${k}" title="Remove"><i class="fas fa-xmark"></i></button></div>`).join("")}</div>` : ""}
         <hr>
-        <button type="button" data-arch="branch"><i class="fas fa-code-branch"></i> Create new branch</button>
+        <button type="button" data-arch="branch" ${f.type === "root" ? `disabled title="${ROOT}"` : r === 0 && this.sel.i === 0 ? 'disabled title="No branch before the second floor of the main row (Core p. 210)"' : ""}><i class="fas fa-code-branch"></i> Create new branch</button>
         <div class="cprnet-arch-tools">
           <button type="button" data-arch="left" title="Swap with the floor to the left"><i class="fas fa-arrow-left"></i></button>
           <button type="button" data-arch="right" title="Swap with the floor to the right"><i class="fas fa-arrow-right"></i></button>
@@ -616,6 +732,11 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     }
     /** v2.2.1: a Demon sits on a Control Node or has a floor of its own – ask which; false when cancelled */
     async chooseDemon(f, uuid) {
+        const full = (x) => !hasDemon(x) && allFloors(this.plan).filter(hasDemon).length >= demonLimit(this.plan);
+        if (uuid && full(f)) {
+            ui.notifications.warn("NET Architect: at most one Demon per six floors (Core p. 218).");
+            return false;
+        }
         if (!uuid || f.type === "demon") {
             this.setDemon(f, uuid);
             return true;
@@ -642,6 +763,10 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const alive = (x) => this.plan.rows.some(row => row.floors.includes(x));
         if (!pick || !alive(pick === "replace" ? f : pick))
             return false;
+        if (full(pick === "replace" ? f : pick)) {
+            ui.notifications.warn("NET Architect: at most one Demon per six floors (Core p. 218).");
+            return false;
+        }
         if (pick === "replace") {
             f.type = "demon";
             f.dv = null;
@@ -689,6 +814,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 const added = newFloor("password", p.dv);
                 p.rows[r].floors.push(added);
                 settle(p, p.rows[r]);
+                seatRoot(p);
                 this.movedTo(added);
                 break;
             }
@@ -704,7 +830,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 this.sub = this.sub === btn.dataset.sub ? null : btn.dataset.sub;
                 break;
             case "type":
-                if (!f)
+                if (!f || (btn.dataset.type === "root" && f.type !== "root" && !rootFits(p, row, this.sel.i)))
                     return;
                 f.type = btn.dataset.type;
                 f.dv = WITH_DV.has(f.type) ? (f.dv ?? p.dv) : null;
@@ -751,11 +877,12 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 this.menu = false;
                 break;
             case "branch":
-                if (!f)
+                if (!f || f.type === "root" || (this.sel.row === 0 && this.sel.i === 0))
                     return;
                 const fresh = { from: { row: this.sel.row, col: row.start + this.sel.i }, start: row.start + this.sel.i + 1, line: lastLine(p) + 1, floors: [newFloor("control", p.dv)] };
                 p.rows.push(fresh);
                 settle(p, fresh);
+                seatRoot(p);
                 this.movedTo(fresh.floors[0]);
                 this.menu = false;
                 break;
@@ -768,6 +895,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         this.plan.rows = this.plan.rows.filter(row => !gone.has(row));
         relink(this.plan, parents);
         settle(this.plan);
+        seatRoot(this.plan);
         this.sel = { row: 0, i: 0 };
     }
     /** a whole line: every branch on it and what hangs on them */
@@ -784,6 +912,14 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         if (r === 0 && row.floors.length === 1)
             return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
         const parents = parentsOf(p), gone = rowsOn(p, f, parents);
+        const reason = tryChange(copyOf(p), test => {
+            const links = parentsOf(test), off = rowsOn(test, f, links);
+            test.rows.find(x => x.floors.includes(f)).floors.splice(i, 1);
+            test.rows = test.rows.filter(x => !off.has(x));
+            relink(test, links);
+        });
+        if (reason)
+            return void ui.notifications.warn(`NET Architect: not possible – ${reason}.`);
         if (gone.size && !(await Dialog.confirm({ title: "NET Architect", content: `<p>${gone.size} branch${gone.size > 1 ? "es" : ""} start${gone.size > 1 ? "" : "s"} behind this floor. Remove ${gone.size > 1 ? "them" : "it"} too?</p>`, defaultYes: false })))
             return false;
         row.floors.splice(i, 1);
@@ -793,6 +929,19 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     onChange(event) {
         const t = event.target, p = this.plan, f = this.floor;
         if (t.dataset.gen) {
+            const key = t.dataset.gen;
+            if (["branches", "ice", "nodes", "files"].includes(key) && (t.type !== "number" || t.value === "")) {
+                // the dropdown: Random, a number, or a field for any number; an emptied field is Random again
+                if (t.value === "custom") {
+                    this.custom.add(key);
+                    this.gen[key] = typeof this.gen[key] === "number" ? this.gen[key] : 5;
+                    return void Promise.resolve(this.render()).then(() => this.element?.querySelector(`input[data-gen="${key}"]`)?.select());
+                }
+                this.gen[key] = t.type === "number" || t.value === "random" ? "random" : Number(t.value);
+                if (this.custom.delete(key))
+                    this.render();
+                return;
+            }
             this.gen[t.dataset.gen] = t.type === "checkbox" ? t.checked : t.type === "number" ? Math.max(Number(t.min) || 0, Math.min(Number(t.max) || 99, Number(t.value) || 0)) : t.value;
             return;
         }
@@ -856,15 +1005,24 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             // within its own row the floor takes the place it is dropped on
             const to = row === drag.row ? i + (i > drag.i ? 1 : 0) : i + (right ? 1 : 0);
             const cell = this.element.querySelector(`.cprnet-arch-floor[data-row="${row}"][data-i="${i}"]`);
-            return { row, i: to, cell, side: to > i ? "right" : "left" };
+            const why = to === drag.i && row === drag.row ? "" : tryChange(copyOf(p), test => insertAt(test, drag.row, drag.i, row, to));
+            return { row, i: to, cell, side: to > i ? "right" : "left", blocked: why };
         }
         const test = copyOf(p), f = p.rows[drag.row]?.floors[drag.i], seat = placeAt(test, drag.row, drag.i, line, level);
         if (!seat)
             return null;
+        const why = seatRoot(test);
         const ids = new Map(p.rows.flatMap(x => x.floors).map((x, k) => [x, k]));
-        if (shapeOf(test, ids) === shapeOf(p, ids))
+        const same = shapeOf(test, ids) === shapeOf(p, ids);
+        if (same && f.type !== "root")
             return null;
+        if (why || same || startsEarly(test))
+            return { free: true, line, level, col: level, from: "", blocked: why || (same ? ROOT : EARLY) };
         // named as it is on screen now – the move may shift its column
+        if (f.type === "root") {
+            const way = test.rows.find(x => x.floors.includes(f));
+            return { free: true, line, level, at: way.line, col: way.start + way.floors.indexOf(f), from: "" };
+        }
         const i = seat.floors.indexOf(f), pf = i === 0 ? parentsOf(test).get(seat) : null, home = pf && p.rows.find(x => x.floors.includes(pf));
         return { free: true, line, level, col: seat.start + i, from: home ? labelOf(home, home.floors.indexOf(pf)) : "" };
     }
@@ -874,17 +1032,17 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             return;
         this.marked = key;
         const el = this.element;
-        for (const x of el?.querySelectorAll(".is-drop-left, .is-drop-right") ?? [])
-            x.classList.remove("is-drop-left", "is-drop-right");
+        for (const x of el?.querySelectorAll(".is-drop-left, .is-drop-right, .is-drop-blocked") ?? [])
+            x.classList.remove("is-drop-left", "is-drop-right", "is-drop-blocked");
         el?.querySelectorAll(".cprnet-arch-ghost").forEach(x => x.remove());
-        target?.cell?.classList.add(`is-drop-${target.side}`);
+        target?.cell?.classList.add(`is-drop-${target.blocked ? "blocked" : target.side}`);
         if (!target?.free)
             return;
         const ghost = document.createElement("div");
-        ghost.className = "cprnet-arch-ghost";
+        ghost.className = `cprnet-arch-ghost${target.blocked ? " is-blocked" : ""}`;
         ghost.style.gridColumn = String(target.col + 2);
-        ghost.textContent = target.from ? `New branch ↳ ${target.from}` : "Move here";
-        el?.querySelector(`.cprnet-arch-row[data-line="${target.line}"]`)?.append(ghost);
+        ghost.textContent = target.blocked ? "Not allowed" : target.from ? `New branch ↳ ${target.from}` : "Move here";
+        el?.querySelector(`.cprnet-arch-row[data-line="${target.at ?? target.line}"]`)?.append(ghost);
     }
     onDragOver(event) {
         if (!this.dragging) {
@@ -906,16 +1064,9 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             return false;
         if (fr === tr && (ti === fi || ti === fi + 1))
             return false;
-        if (fr === 0 && tr !== 0 && src.floors.length === 1)
-            return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
-        // a floor cannot move into a branch that hangs on itself
-        const parents = parentsOf(p);
-        if (rowsOn(p, f, parents).has(dst))
-            return void ui.notifications.warn("NET Architect: a floor cannot move into a branch that starts behind it.");
-        src.floors.splice(fi, 1);
-        dst.floors.splice(fr === tr && ti > fi ? ti - 1 : ti, 0, f);
-        relink(p, parents);
-        settle(p, p.rows.find(row => row.floors.includes(f)));
+        const reason = tryChange(p, test => insertAt(test, fr, fi, tr, ti));
+        if (reason)
+            return void ui.notifications.warn(`NET Architect: not possible – ${reason}.`);
         return this.movedTo(f);
     }
     /** drop on a free cell */
@@ -923,7 +1074,10 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const f = this.plan.rows[fr]?.floors[fi];
         if (fr === 0 && this.plan.rows[0].floors.length === 1)
             return void ui.notifications.warn("NET Architect: the main row needs at least one floor.");
-        return placeAt(this.plan, fr, fi, line, level) ? this.movedTo(f) : false;
+        const reason = tryChange(this.plan, test => (placeAt(test, fr, fi, line, level) ? "" : "no floor to start from"));
+        if (reason)
+            return void ui.notifications.warn(`NET Architect: not possible – ${reason}.`);
+        return this.movedTo(f);
     }
     movedTo(f) {
         const rows = this.plan.rows;
