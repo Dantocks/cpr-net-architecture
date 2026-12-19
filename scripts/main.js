@@ -3,6 +3,11 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.4.0: NET Architect: automatic name that tells what is inside ("8F 1File 2CN Hellhound Wisp Imp"); players no longer see
+ *   the scene's name in the title of the NET window, only its navigation name or "NET Architecture"; NET Architect: info card when
+ *   hovering a Black ICE / Demon in the floor menu, double-click a floor opens its sheet.
+ * v2.3.1 (released with v2.4.0): readable group headings in the command list of "Hack Agent"; the NET Architect leaves out the blank template
+ *   actors "Black ICE" and "Demon" and builds without an open scene, too.
  * v2.3.0: Hack Agent: right-click another token, for everyone with a Breacher (Electronics/Security Tech, Crunch Whistle, 20 m);
  *   the GM sets the Agent's quality on the card, the hacker implants one command, backdoors last 24 hours.
  * v2.2.3: NET Architect: only changes the rules allow (no branch before floor 2, one Demon per six floors, Root always ends the longest way); "Build scene" needs

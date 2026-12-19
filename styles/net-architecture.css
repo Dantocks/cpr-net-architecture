@@ -501,6 +501,7 @@
 .cprnet-netview .window-content .cprnet-netview-menu button.active { border-color: #ff6400; color: #ffa455; }
 .cprnet-dialog.window-app .window-content { background: #0b1a20; color: #d7f3ef; }
 .cprnet-dialog .window-content :is(select, input[type="text"], input[type="number"]) { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; }
+.cprnet-dialog .window-content select optgroup { background: #0b1a20; color: #64f1df; }
 .cprnet-dialog .window-content select option { background: #10272f; color: #d7f3ef; }
 .cprnet-dialog .window-content .notes { color: #9fd8cf; }
 /* v2.1.1: one line per button, so all are equally high; what does not fit goes into a second row */
@@ -547,8 +548,22 @@
 .cprnet-architect section { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; border-bottom: 1px solid #1d3a40; }
 .cprnet-architect section label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cprnet-architect section input[type="number"] { width: 3.4em; }
-.cprnet-architect .cprnet-arch-name input { width: 16em; }
+.cprnet-architect .cprnet-arch-name input { width: 19em; }
 .cprnet-architect .cprnet-arch-check input { margin: 0; }
+.cprnet-arch-info { position: fixed; z-index: 10000; width: 300px; max-height: calc(100vh - 8px); overflow: hidden; padding: 8px 10px; pointer-events: none; background: #0b1a20; border: 1px solid #64f1df; border-radius: 4px; box-shadow: 0 4px 16px #000c; color: #d7f3ef; font-size: 13px; line-height: 1.35; }
+.cprnet-arch-info header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cprnet-arch-info header img { width: 44px; height: 44px; object-fit: contain; border: 0; flex: none; }
+.cprnet-arch-info header strong { display: block; font-size: 16px; color: #64f1df; }
+.cprnet-arch-info small { color: #9fd8cf; font-size: 11px; }
+.cprnet-arch-info-stats { display: flex; gap: 4px; }
+.cprnet-arch-info-stats div { flex: 1 1 0; padding: 2px 0; text-align: center; background: #10272f; border: 1px solid #487a82; border-radius: 3px; }
+.cprnet-arch-info-stats small, .cprnet-arch-info-stats b { display: block; white-space: nowrap; }
+.cprnet-arch-info-stats b { font-size: 15px; }
+.cprnet-arch-info-notes { margin-top: 8px; padding-top: 6px; border-top: 1px solid #487a8288; }
+.cprnet-arch-info-notes p { margin: 0 0 6px; }
+.cprnet-arch-info-notes p:empty { display: none; }
+.cprnet-arch-info-notes :is(ul, ol) { margin: 0 0 6px; padding-left: 16px; }
+.cprnet-arch-info-notes a { color: #64f1df; background: none; border: 0; }
 .cprnet-architect button { background: #10272f; border: 1px solid #487a82; color: #d7f3ef; box-shadow: none; line-height: 1.6; width: auto; }
 .cprnet-architect button:hover { border-color: #64f1df; box-shadow: 0 0 6px #64f1df88; }
 .cprnet-architect .cprnet-arch-gen button[data-arch="generate"] { margin-left: auto; }

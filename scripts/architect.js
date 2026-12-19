@@ -20,9 +20,11 @@ const isDemonActor = (a) => String(a?.type) === "demon";
 const tileName = (actor, list) => list.find(n => new RegExp(`\\b${n}\\b`, "i").test(String(actor?.name ?? "")));
 const newFloor = (type = "password", dv = 8) => ({ type, dv: WITH_DV.has(type) ? dv : null, kind: "", tokens: [], note: "" });
 
+/** blank templates, named just "Black ICE" or "Demon", are no choice */
+const isTemplate = (a) => /^\s*(black[\s-]*ice|demon)\s*$/i.test(String(a?.name ?? ""));
 /** the architecture's actors: Black ICE and Demons of the Actors tab */
 function netActors() {
-    return Array.from(game.actors ?? []).filter(a => isIceActor(a) || isDemonActor(a)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return Array.from(game.actors ?? []).filter(a => (isIceActor(a) || isDemonActor(a)) && !isTemplate(a)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 const actorOf = (uuid) => (uuid ? fromUuidSync(uuid) : null);
 
@@ -523,26 +525,72 @@ export async function buildScene(plan, folderId) {
     const scene = await Scene.create(data);
     if (!scene)
         return;
+    try {
+        await fillScene(scene, layout);
+    }
+    catch (error) {
+        throw new Error(`the scene "${name}" is incomplete, delete it and build again – ${error.message}`, { cause: error });
+    }
+    const floors = plan.rows.reduce((n, r) => n + r.floors.length, 0), count = scene.tokens.size;
+    ui.notifications.info(`NET Architect: "${name}" built – ${floors} floors, ${count} token${count === 1 ? "" : "s"} (hidden from players)${folder ? ` in the folder "${folder.name}"` : ""}.`);
+    return scene;
+}
+/** floors, tokens and notes; the scene is viewed before the tokens come, as Foundry counts the numbers in their names
+ *  ("Wisp (1)") in the viewed scene and fails without one */
+async function fillScene(scene, layout) {
     await scene.createEmbeddedDocuments("Tile", layout.tiles);
-    const tokens = [];
+    await scene.view();
     for (const t of layout.tokens) {
         const actor = await fromUuid(t.uuid).catch(() => null);
         if (!actor)
             continue;
-        const doc = await actor.getTokenDocument({ x: t.x, y: t.y, hidden: true });
-        const obj = doc.toObject();
+        const place = { x: t.x, y: t.y, hidden: true };
+        const obj = canvas.scene ? (await actor.getTokenDocument(place)).toObject() : { ...actor.prototypeToken.toObject(), actorId: actor.id, ...place };
         delete obj._id;
-        tokens.push(obj);
+        await scene.createEmbeddedDocuments("Token", [obj]);   // one by one: the next number counts this token
     }
-    if (tokens.length)
-        await scene.createEmbeddedDocuments("Token", tokens);
     if (layout.notes.length)
         await scene.createEmbeddedDocuments("Drawing", layout.notes.map(n => ({ x: n.x, y: n.y, shape: { type: "r", width: 3 * G - 16, height: 60 }, text: n.text,
             fontSize: 22, textColor: "#ffffff", fillAlpha: 0, strokeAlpha: 0, hidden: true, locked: true })));
-    const floors = plan.rows.reduce((n, r) => n + r.floors.length, 0);
-    ui.notifications.info(`NET Architect: "${name}" built – ${floors} floors, ${tokens.length} token${tokens.length === 1 ? "" : "s"} (hidden from players)${folder ? ` in the folder "${folder.name}"` : ""}.`);
-    await scene.view();
-    return scene;
+}
+
+// ---------- name ----------
+const NAME_MAX = 31; // fits into one line of the Scenes tab
+/** v2.4.0: what is inside, e.g. "8F 1File 2CN Hellhound Wisp Imp": floors, Files, Control Nodes, Black ICE, Demons.
+ *  Too long: three letters per name, then only the number of Black ICE */
+export function autoName(plan) {
+    const floors = plan.rows.flatMap(r => r.floors), count = (type) => floors.filter(f => f.type === type).length;
+    const names = (test, type, none) => floors.flatMap(f => {
+        const own = f.tokens.map(actorOf).filter(a => a && test(a)).map(a => String(a.name).trim());
+        return own.length ? own : f.type === type ? [f.kind || none] : [];
+    });
+    const ice = names(isIceActor, "ice", "ICE"), demons = names(isDemonActor, "demon", "Demon");
+    const short = (n) => n.slice(0, 3).trim();
+    const group = (list) => {
+        const n = new Map();
+        for (const x of list)
+            n.set(x, (n.get(x) ?? 0) + 1);
+        return [...n].map(([x, k]) => (k > 1 ? k : "") + x);
+    };
+    const start = [`${floors.length}F`, count("file") ? `${count("file")}File` : "", count("control") ? `${count("control")}CN` : ""];
+    const join = (i, d) => [...start, ...i, ...d].filter(Boolean).join(" ");
+    const all = ice.length ? [`${ice.length}ICE`] : [], iceShort = group(ice.map(short)), demonShort = group(demons.map(short));
+    const tries = [join(group(ice), group(demons)), join(iceShort, group(demons)), join(iceShort, demonShort), join(all, group(demons)), join(all, demonShort)];
+    return tries.find(t => t.length <= NAME_MAX) ?? tries.at(-1);
+}
+
+// ---------- info card ----------
+const ICE_CLASS = { antipersonnel: "Anti-Personnel Black ICE", antiprogram: "Anti-Program Black ICE" };
+async function infoHTML(actor) {
+    const sys = actor.system ?? {}, s = sys.stats ?? {}, demon = isDemonActor(actor);
+    const rez = s.rez?.value === s.rez?.max ? s.rez?.max : `${s.rez?.value}/${s.rez?.max}`;
+    const stats = demon ? [["REZ", rez], ["Interface", s.interface], ["NET Actions", s.actions], ["Combat No.", s.combatNumber]]
+        : [["PER", s.per], ["SPD", s.spd], ["ATK", s.atk], ["DEF", s.def], ["REZ", rez]];
+    const editor = foundry.applications.ux.TextEditor.implementation;
+    const notes = String(sys.notes ?? "").trim() ? await editor.enrichHTML(sys.notes, { secrets: true, relativeTo: actor }) : "";
+    return `<header><img src="${esc(actor.img ?? "")}" alt=""><div><strong>${esc(actor.name)}</strong><small>${demon ? "Demon" : ICE_CLASS[sys.class] ?? "Black ICE"}${!demon && Number(sys.cost) ? ` · ${Number(sys.cost)} eb` : ""}</small></div></header>
+      <div class="cprnet-arch-info-stats">${stats.map(([k, v]) => `<div><small>${k}</small><b>${esc(String(v ?? "–"))}</b></div>`).join("")}</div>
+      ${notes ? `<div class="cprnet-arch-info-notes">${notes}</div>` : ""}`;
 }
 
 // ---------- window ----------
@@ -561,7 +609,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     constructor(folderId) {
         super({});
         this.folderId = folderId;
-        this.plan = { name: "New NET Architecture", dv: 8, animated: true, rows: [] };
+        this.plan = { name: "", autoName: true, dv: 8, animated: true, rows: [] };
         this.plan.rows = generatePlan({ ...this.gen, dv: this.plan.dv });
     }
     static DEFAULT_OPTIONS = {
@@ -591,7 +639,21 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         const el = this.element;
         el.addEventListener("click", event => this.onClick(event));
         el.addEventListener("change", event => this.onChange(event));
+        el.addEventListener("input", event => {
+            if (event.target.dataset?.plan !== "name")
+                return;
+            this.plan.autoName = false;   // typing a name switches "Auto Name" off at once
+            this.plan.name = event.target.value;
+            el.querySelector('[data-plan="autoName"]').checked = false;
+        });
         el.addEventListener("contextmenu", event => this.onContext(event));
+        el.addEventListener("dblclick", event => this.onDoubleClick(event));
+        el.addEventListener("mouseover", event => {
+            const btn = event.target.closest('[data-arch="ice"][data-uuid], [data-arch="demon"][data-uuid]');
+            if (btn !== this.infoFor)
+                void this.showInfo(btn);
+        });
+        el.addEventListener("mouseleave", () => void this.showInfo(null));
         el.addEventListener("dragstart", event => this.onDragStart(event));
         el.addEventListener("dragover", event => this.onDragOver(event));
         el.addEventListener("dragleave", event => { if (!el.contains(event.relatedTarget)) this.markDrop(null); });
@@ -601,7 +663,39 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     }
     async _onRender(context, options) {
         await super._onRender(context, options);
+        void this.showInfo(null);
         this.placeMenu();
+    }
+    _onClose(options) {
+        super._onClose(options);
+        void this.showInfo(null);
+    }
+    /** v2.4.0: double-click a floor: the sheet of its Black ICE / Demon */
+    onDoubleClick(event) {
+        const cell = event.target.closest(".cprnet-arch-floor"), f = this.plan.rows[cell?.dataset.row]?.floors[cell?.dataset.i];
+        for (const uuid of new Set(f?.tokens ?? []))
+            actorOf(uuid)?.sheet?.render(true);
+    }
+    /** v2.4.0: the card next to the open list of Black ICE / Demons: everything from the sheet of the one under the mouse */
+    async showInfo(btn) {
+        this.infoFor = btn ?? null;
+        const actor = actorOf(btn?.dataset.uuid);
+        const html = actor ? await infoHTML(actor) : "";
+        if (this.infoFor !== (btn ?? null))
+            return;   // the mouse has moved on meanwhile
+        this.info?.remove();
+        this.info = null;
+        const menu = btn?.closest(".cprnet-arch-menu");
+        if (!html || !menu?.isConnected)
+            return;
+        const doc = menu.ownerDocument, view = doc.defaultView, card = this.info = doc.createElement("div");
+        card.className = "cprnet-arch-info";
+        card.innerHTML = html;
+        doc.body.append(card);
+        const m = menu.getBoundingClientRect(), b = btn.getBoundingClientRect(), gap = 8;
+        const right = m.right + gap, left = right + card.offsetWidth <= view.innerWidth - 4 ? right : Math.max(4, m.left - gap - card.offsetWidth);
+        card.style.left = `${left}px`;
+        card.style.top = `${Math.max(4, Math.min(b.top, view.innerHeight - card.offsetHeight - 4))}px`;
     }
     /** the floor menu next to its floor – right of it, or left when there is no room, always inside the window */
     placeMenu() {
@@ -624,13 +718,16 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     }
     bodyHTML() {
         const g = this.gen, p = this.plan;
+        if (p.autoName)
+            p.name = autoName(p);
         const num = (key, label, min, max, title = "") => `<label${title ? ` title="${title}"` : ""}>${label} <input type="number" data-gen="${key}" value="${g[key]}" min="${min}" max="${max}" step="1"></label>`;
         const pick = (key, label, max) => this.custom.has(key) ? num(key, label, 0, max, "Empty: back to Random")
             : `<label>${label} <select data-gen="${key}">${[["random", "Random"], ...[0, 1, 2, 3, 4].map(n => [n, n]), ["custom", "Custom…"]].map(([v, l]) => `<option value="${v}" ${g[key] === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`;
         const demonOpts = [["none", "No Demon"], ["imp", "Imp"], ["efreet", "Efreet"], ["balron", "Balron"], ["any", "Any Demon"]]
             .map(([v, l]) => `<option value="${v}" ${g.demon === v ? "selected" : ""}>${l}</option>`).join("");
         const head = `<section class="cprnet-arch-head">
-        <label class="cprnet-arch-name">Name <input type="text" data-plan="name" value="${esc(p.name)}"></label>
+        <label class="cprnet-arch-name">Name <input type="text" data-plan="name" value="${esc(p.name)}" title="${esc(p.name)}"></label>
+        <label class="cprnet-arch-check" title="Names the architecture after its contents: F = all floors, File, CN = Control Nodes, Black ICE, Demons. Only the GM sees this name."><input type="checkbox" data-plan="autoName" ${p.autoName ? "checked" : ""}> Auto Name</label>
         <label>Difficulty <select data-plan="dv" title="Sets the DV of every Password, File and Control Node">${DVS.map(d => `<option value="${d}" ${p.dv === d ? "selected" : ""}>DV ${d}</option>`).join("")}</select></label>
         <label class="cprnet-arch-check"><input type="checkbox" data-plan="animated" ${p.animated ? "checked" : ""}> animated</label>
       </section>
@@ -671,7 +768,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             return `<div class="cprnet-arch-row" style="${style}" data-line="${line}">${cells.join("")}</div>`;
         }).join("");
         return lines + `<div class="cprnet-arch-row cprnet-arch-newrow" style="${style}" data-line="${lastLine(p) + 1}"></div>
-      <p class="cprnet-arch-tip">Right-click a floor for its options · drag a floor to any place, a free one starts a branch there · drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
+      <p class="cprnet-arch-tip">Right-click a floor for its options · double-click Black ICE / a Demon for its sheet · drag a floor to any place, a free one starts a branch there · drag Black ICE / Demon actors from the Actors tab onto a floor</p>`;
     }
     menuHTML() {
         const f = this.floor;
@@ -790,6 +887,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         this.render();
     }
     async onClick(event) {
+        void this.showInfo(null);
         const btn = event.target.closest("[data-arch]");
         // a click outside the open menu closes it
         if (this.menu && !event.target.closest(".cprnet-arch-menu")) {
@@ -947,8 +1045,14 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         }
         if (t.dataset.plan) {
             const key = t.dataset.plan;
-            if (key === "name")
-                p.name = t.value;
+            if (key === "name" || key === "autoName") {
+                // a name typed in switches "Auto Name" off, a field left empty switches it on again; no redraw: it would swallow a click on "Build scene"
+                p.autoName = key === "name" ? !t.value.trim() : t.checked;
+                p.name = p.autoName ? autoName(p) : key === "name" ? t.value : p.name;
+                const name = this.element.querySelector('[data-plan="name"]');
+                name.value = name.title = p.name;
+                this.element.querySelector('[data-plan="autoName"]').checked = p.autoName;
+            }
             else if (key === "animated")
                 p.animated = t.checked;
             else if (key === "dv") {

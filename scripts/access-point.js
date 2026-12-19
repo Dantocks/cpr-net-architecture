@@ -1031,7 +1031,12 @@ class NetView extends foundry.applications.api.ApplicationV2 {
             copyUuid: { handler: NetView.copySceneUuid, buttons: [0, 2] },
         },
     };
-    get title() { return `NET — ${this.scene?.name ?? "?"}`; }
+    /** v2.4.0: the scene's name can tell what is inside, so players get its navigation name or just "NET Architecture" */
+    get title() {
+        if (game.user?.isGM)
+            return `NET — ${this.scene?.name ?? "?"}`;
+        return this.scene?.navName ? `NET — ${this.scene.navName}` : "NET Architecture";
+    }
     get scene() { return game.scenes?.get(this.data.scene); }
     get token() { return this.tokenId ? this.scene?.tokens?.get(this.tokenId) : undefined; }
     // ---------- the active token ----------
