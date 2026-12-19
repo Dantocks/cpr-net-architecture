@@ -894,52 +894,83 @@ function pickPrograms(s) {
             row.prog = random(kind);
     }
 }
+/** "Program hit": the random pick – or the one the GM chose in the dropdown, once it is applied */
+export function programHit(pick, applied) {
+    const chosen = applied && applied.id !== pick.id;
+    return `<p class="cprnet-net-applied"><i class="fas fa-microchip"></i> Program hit: <strong>${esc(chosen ? applied.name : pick.name)}</strong> <span>(${chosen ? "chosen by the GM" : "random"})</span></p>`;
+}
 /** the card's "Program" block: which program was hit, what was done to it */
 export function programSection(pick, applied, slot) {
     if (pick === undefined)
         return "";
-    const line = pick ? `<p class="cprnet-net-applied"><i class="fas fa-microchip"></i> Program hit: <strong>${esc(pick.name)}</strong> <span>(random)</span></p>`
+    const line = pick ? programHit(pick, applied)
         : `<p class="cprnet-net-applied"><i class="fas fa-microchip"></i> <span>No (rezzed) installed program to hit.</span></p>`;
     const done = !applied ? "" : applied.kind === "derez"
         ? `<p class="cprnet-net-applied"><i class="fas fa-power-off"></i> <strong>${esc(applied.name)}</strong> derezzed</p>`
         : `<p class="cprnet-net-applied"><i class="fas fa-bolt"></i> ${esc(applied.name)}: <strong>−${applied.amount} REZ</strong> <span>(${applied.before} → ${applied.after})</span>${applied.derezzed ? ` – <strong>derezzed</strong>` : ""}</p>`;
     return section("netprogram", "Program", line + done + `<div class="cprnet-damage-application"><div class="cprnet-net-controls cprnet-damage-controls" ${slot}></div></div>`);
 }
-/** GM controls: Derez (ASP / Raven) or the REZ damage on a random / chosen program (Dragon / Sabertooth / Killer), with Undo */
 /** the program chosen in a card's dropdown – kept while the card re-renders (e.g. after the damage roll) */
 const progChoice = new Map();
+/** GM dropdown: the random pick is preselected, any other program of the list can be taken instead.
+ *  o: pick, choiceKey, list() (programs that may be hit), info(program), title, onChange(name) */
+export function programSelect(slot, o) {
+    const select = document.createElement("select");
+    select.className = "cprnet-net-select";
+    select.title = o.title;
+    let html;
+    const fill = () => {
+        const list = o.list(), info = (p) => p ? esc(o.info?.(p) ?? "") : "";
+        const next = `<option value="${o.pick.id}">Random: ${esc(o.pick.name)}${info(list.find(p => p.id === o.pick.id))}</option>`
+            + list.filter(p => p.id !== o.pick.id).map(p => `<option value="${p.id}">${esc(p.name)}${info(p)}</option>`).join("");
+        if (next === html)
+            return;
+        select.innerHTML = html = next;
+        const kept = progChoice.get(o.choiceKey);
+        select.value = [...select.options].some(x => x.value === kept) ? kept : o.pick.id;
+        changed();
+    };
+    const changed = () => o.onChange?.(select.selectedOptions[0]?.value === o.pick.id ? o.pick.name : o.list().find(p => p.id === select.value)?.name ?? o.pick.name);
+    select.addEventListener("change", () => { progChoice.set(o.choiceKey, select.value); changed(); });
+    // programs rezzed or derezzed since the card was drawn
+    select.addEventListener("pointerenter", fill);
+    select.addEventListener("focus", fill);
+    fill();
+    slot.append(select);
+    return select;
+}
+/** a button with a new label (the program chosen in the dropdown) */
+export function relabel(b, label) {
+    b.lastChild.textContent = ` ${label}`;
+    b.setAttribute("aria-label", label);
+}
+/** GM controls: Derez (ASP / Raven) or the REZ damage (Dragon / Sabertooth / Killer) on the random / chosen program, with Undo */
 export function programControls(slot, o) {
     if (o.applied) {
         slot.append(button("Undo", "fa-rotate-left", o.undo, true, o.applied.kind === "derez" ? "Rez the program again" : "Give the program its REZ back (and rez it again)", { kind: "reset" }));
         return;
     }
     if (o.kind === "derez") {
-        slot.append(button(`Derez ${o.pick.name}`, "fa-power-off", async () => {
-            const program = o.runnerActor.items.get(o.pick.id);
+        const derez = button(`Derez ${o.pick.name}`, "fa-power-off", async () => {
+            const program = o.runnerActor.items.get(select.value);
             if (!program)
-                throw Error(`${o.pick.name} is no longer installed.`);
+                throw Error("That program is no longer installed.");
             const wasRezzed = !!program.system?.isRezzed;
             await program.update({ "system.isRezzed": false });
             await o.set({ id: program.id, name: program.name, kind: "derez", wasRezzed, derezzed: true });
-        }, true, "Derez the program", { className: "cprnet-apply-damage" }));
+        }, true, "Derez the program", { className: "cprnet-apply-damage" });
+        const select = programSelect(slot, { pick: o.pick, choiceKey: o.choiceKey, title: "Which program is derezzed",
+            list: () => installedPrograms(o.runnerActor, true), onChange: name => relabel(derez, `Derez ${name}`) });
+        slot.append(derez);
         return;
     }
     // the dropdown is there right away; "Apply" comes with the damage roll
-    const select = document.createElement("select");
-    select.className = "cprnet-net-select";
-    select.title = "Which program takes the damage";
-    // only programs that still have REZ left
-    select.innerHTML = `<option value="">Random: ${esc(o.pick.name)}</option>` + installedPrograms(o.runnerActor).filter(p => progRez(p) > 0)
-        .map(p => `<option value="${p.id}">${esc(p.name)}${Number.isFinite(progRez(p)) ? ` (REZ ${progRez(p)})` : ""}</option>`).join("");
-    const kept = progChoice.get(o.choiceKey);
-    if (kept && [...select.options].some(x => x.value === kept))
-        select.value = kept;
-    select.addEventListener("change", () => progChoice.set(o.choiceKey, select.value));
-    slot.append(select);
+    const select = programSelect(slot, { pick: o.pick, choiceKey: o.choiceKey, title: "Which program takes the damage",
+        list: () => installedPrograms(o.runnerActor).filter(p => progRez(p) > 0), info: p => ` (REZ ${progRez(p)})` }); // only programs with REZ left
     if (!o.damage)
         return; // roll the damage first
     slot.append(button(`Apply ${o.damage} to the program's REZ`, "fa-microchip", async () => {
-        const program = o.runnerActor.items.get(select.value || o.pick.id);
+        const program = o.runnerActor.items.get(select.value);
         if (!program)
             throw Error("That program is no longer installed.");
         const before = progRez(program);

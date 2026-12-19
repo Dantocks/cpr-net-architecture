@@ -7,7 +7,7 @@
 // Every effect is applied only by the GM, with a button on the card – and can be undone there or in the Jack Out
 // summary. Programs are never deleted or uninstalled, at most derezzed.
 import { canSpendNetActions, spendNetActions, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus, primaryGM } from "./support.js";
-import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, onFireMildId, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE, destroyLock } from "./net-actions.js";
+import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, onFireMildId, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programHit, programSelect, relabel, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE, destroyLock } from "./net-actions.js";
 const MODULE = "cpr-net-architecture";
 const CARD_FLAG = "netCard";
 const TICK_FLAG = "burnTick";
@@ -173,7 +173,7 @@ export function rvrCardHTML(s) {
         if (hit(s)) {
             const dmgLabel = s.action === "superglue" ? "Rounds" : s.action === "nervescrub" ? "INT / REF / DEX −" : vsProgram ? "REZ damage" : "Damage";
             const dmg = s.damage ? `<div class="cprnet-net-dmg"><span>${dmgLabel} (${esc(s.damage.formula)})</span><strong>${s.damage.total}</strong></div>` : "";
-            const poison = s.action === "poison" ? `<p class="cprnet-net-applied"><i class="fas fa-microchip"></i> ${s.poison ? `Program hit: <strong>${esc(s.poison.name)}</strong> <span>(random)</span>` : `<span>No Non-Black ICE program installed to hit.</span>`}</p>` : "";
+            const poison = s.action === "poison" ? (s.poison ? programHit(s.poison, s.poisonApplied) : `<p class="cprnet-net-applied"><i class="fas fa-microchip"></i> <span>No Non-Black ICE program installed to hit.</span></p>`) : "";
             body += section("netdamage", "Effect", dmg + poison + appliedLines(s) + `<div class="cprnet-damage-application"><div class="cprnet-net-controls cprnet-damage-controls" data-rvr-apply></div></div>`);
         }
     }
@@ -374,15 +374,19 @@ function controls(message, root, s) {
     if (s.action === "poison" && s.poison) {
         if (s.poisonApplied)
             undoButton("poisonApplied", "Undo (rez it again)");
-        else
-            apply(`Derez ${s.poison.name} (Poison Flatline)`, "fa-skull-crossbones", async () => {
-                const p = t.items.get(s.poison.id);
+        else {
+            const derez = button(`Derez ${s.poison.name} (Poison Flatline)`, "fa-skull-crossbones", async () => {
+                const p = t.items.get(select.value);
                 if (!p)
-                    throw Error(`${s.poison.name} is no longer installed.`);
+                    throw Error("That program is no longer installed.");
                 const wasRezzed = !!p.system?.isRezzed;
                 await p.update({ "system.isRezzed": false });
                 await set({ poisonApplied: { id: p.id, name: p.name, wasRezzed } });
-            }, "Destroyed by the rules – this module only derezzes it; delete it on the sheet if it is gone for good");
+            }, true, "Destroyed by the rules – this module only derezzes it; delete it on the sheet if it is gone for good", { className: "cprnet-apply-damage" });
+            const select = programSelect(slot, { pick: s.poison, choiceKey: `${message.id}:poison`, title: "Which program is destroyed",
+                list: () => installedPrograms(t).filter(p => !isBlackIceProgram(p)), onChange: name => relabel(derez, `Derez ${name} (Poison Flatline)`) });
+            slot.append(derez);
+        }
     }
     if (s.action === "superglue" && s.damage) {
         if (s.glue)

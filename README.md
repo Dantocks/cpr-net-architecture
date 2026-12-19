@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.6.1
+# Easy Net Arch (Cyberpunk RED) v2.6.2
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -64,7 +64,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Netrunner vs Netrunner:** Zap, Vrizzbolt, Hellbolt, Nervescrub, Poison Flatline, Superglue, DeckKRASH and attacks on the target's rezzed programs – Flak, Shield and Armor count automatically, every effect is applied by the GM on the chat card and can be undone in the Jack Out summary
 - **Jack Out** in the NET window with an **Unsafe** checkbox – an **Unsafe Jack Out** (checkbox, menu or DeckKRASH, also while Superglued): a card lists every rezzed Black ICE the Netrunner met – the GM rolls and applies each effect, with Undo there and in the Jack Out summary
 - **Unplug all Netrunners** (GM): every Netrunner jacks out with its Jack Out summary, other player tokens are removed – only Black ICE and Demons stay
-- **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo)
+- **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo); when an attack hits a random program, the GM can pick another one from a dropdown first
 - **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, ↺ to reset to 0, back to 0 every new round
   - **Demons** have the counter too (maximum: NET Actions on their sheet) – their attack and their search count 1 each, what they do with Control Nodes is added by hand
 - **NET Actions counter GM only** (option, on by default): only the GM changes the counter by hand – players see ▲ / ▼ / ↺ greyed out; automatic counting is not affected
@@ -100,7 +100,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.6.1.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.6.2.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

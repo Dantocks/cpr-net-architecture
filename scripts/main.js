@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.6.2: attacks on a random program (Asp, Raven, Poison Flatline) have a GM dropdown on the card, too: the random pick is
+ *   preselected, another program can be chosen before "Derez". Once applied, the card says "chosen by the GM".
  * v2.6.1: "Reset Net Arch" also removes "Defeated" from every Black ICE and Demon.
  * v2.6.0: Black ICE / Demons act from the next round on: an encounter starts behind them, added later they get the top Initiative.
  *   Defeated tokens carry the skull in the NET window, too (any large status symbol, as in the scene).
