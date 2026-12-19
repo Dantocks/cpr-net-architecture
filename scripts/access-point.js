@@ -2190,7 +2190,7 @@ function apRange() {
     }
 }
 /** distance (scene units, metres in CPR) between two tokens of the same scene, centre to centre */
-function bodyDistance(a, b) {
+export function bodyDistance(a, b) {
     const scene = a?.parent;
     if (!scene || scene !== b?.parent)
         return undefined;

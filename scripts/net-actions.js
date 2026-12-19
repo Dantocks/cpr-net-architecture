@@ -352,6 +352,28 @@ export async function runnerRoll(runner, action, extra = []) {
     // this system version has no such Interface ability: Interface rank + 1d10
     return statRoll(`${action.label} (Interface)`, Number(netRole.system?.rank ?? 0) || 0, extra.length ? extra : action.id === "speed" ? speedBonus(actor) : action.id === "stealth" && eraserRezzed(actor) ? [{ value: 2, source: "Eraser" }] : action.id === "sword" ? [{ value: 1, source: "Sword" }] : action.id === "banhammer" ? [{ value: 1, source: "Banhammer" }] : action.id === "slide" && skunkPenalty(actor) ? [{ value: skunkPenalty(actor), source: "Skunk" }] : []);
 }
+/** a skill check with the system's own roll and dialog; mods: [{ value, source }] */
+export async function skillCheck(token, name, label, stat, mods = []) {
+    const actor = token.actor, skill = Array.from(actor?.items ?? []).find(i => String(i.type) === "skill" && name.test(String(i.name)));
+    const m = await cprModules();
+    if (!m || !skill)
+        return statRoll(label, (Number(actor?.getStat?.(stat)) || 0) + (Number(skill?.system?.level) || 0), mods);
+    let roll = skill.createRoll(m.rolls.rollTypes.SKILL, actor);
+    if (!roll)
+        return;
+    if (mods.length)
+        roll.addMod(mods);
+    if (!await roll.handleRollDialog({ type: "click", ctrlKey: false, metaKey: false }, actor, skill))
+        return;
+    roll = await skill.confirmRoll(roll);
+    if (!roll)
+        return;
+    await rollHidden(roll);
+    if (Number.isInteger(roll.luck) && roll.luck > 0)
+        await actor.update({ "system.stats.luck.value": Math.max(0, Number(actor.system.stats.luck.value) - roll.luck) });
+    roll.entityData = { actor: actor.id, token: token.id ?? null, tokens: [], item: skill.id };
+    return { total: Number(roll.resultTotal), html: await nativeCard(roll), dice: diceJSON(roll), roller: game.user.id };
+}
 // ---------- Black ICE / Demon values ----------
 export function numberAt(doc, paths) {
     for (const path of paths) {

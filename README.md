@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.2.3
+# Easy Net Arch (Cyberpunk RED) v2.3.0
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -78,6 +78,10 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Open NET view** on the Access Point (eye icon) – Jack In again simply reopens the running window
 - **Active token colour** (option, set by the GM for everyone): colour of the frame around the active token in the NET window
 - Player moves in the NET go through the GM's client – Combat Tools' movement mode never blocks them
+- **Hack Agent** (option, on by default): everyone with a **Breacher** on the sheet can hack another character's Agent – select your token, right-click the target → phone icon (rules: Tales of the RED: Hope Reborn p. 178–179)
+  - Electronics/Security Tech with the system's own roll dialog, range 20 m, + Interface with a **Crunch Whistle** in the equipped Cyberdeck, +2 for security information
+  - The GM sees the Agents on the target's sheet and picks the quality (DV 17 / 21 / 24) or "No hackable Agent" on the chat card – the menu never tells whether somebody carries one
+  - On a success the hacker implants **one command** (Basic, Core or Secure Function, with the time it takes); a **backdoor** lets this hacker in without a Check for 24 hours of game time, **Agent rebooted** (GM) ends it
 - Link a journal with your NET rules for quick reference
 - Live sync – GM and players see the same state
 
@@ -90,7 +94,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.2.3.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.3.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

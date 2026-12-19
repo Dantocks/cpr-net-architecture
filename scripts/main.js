@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.3.0: Hack Agent: right-click another token, for everyone with a Breacher (Electronics/Security Tech, Crunch Whistle, 20 m);
+ *   the GM sets the Agent's quality on the card, the hacker implants one command, backdoors last 24 hours.
  * v2.2.3: NET Architect: only changes the rules allow (no branch before floor 2, one Demon per six floors, Root always ends the longest way); "Build scene" needs
  *   3–18 floors and one longest way. New defaults: 4 floors with Root (Root counts now);
  *   Branches, Black ICE, Control Nodes and Files are dropdowns: Random (default), 0-4 or Custom.
@@ -135,6 +137,7 @@ import { registerChatButtons } from "./chat-buttons.js";
 import { registerLook } from "./look.js";
 import { registerSceneTools } from "./scene-tools.js";
 import { registerArchitect } from "./architect.js";
+import { registerAgentHack, opensHackMenu } from "./agent-hack.js";
 
 const OLD = "pneuma-combattools";
 /** only the GM edit of the Combat Tools up to gmedit.107 contains the NET architecture – the original Combat Tools and gmedit.108+ do not,
@@ -156,10 +159,11 @@ Hooks.once("init", () => {
     registerLook();
     registerSceneTools();
     registerArchitect();
+    registerAgentHack();
     // a player's HUD on an Access Point they do not own shows only the NET buttons (the native ones would fail)
     Hooks.on("renderTokenHUD", (hud, html) => {
         const token = hud.object;
-        const foreign = !game.user.isGM && !!token && !token.isOwner && !!isAccessPoint(token);   // GM keeps all buttons
+        const foreign = !game.user.isGM && !!token && !token.isOwner && (!!isAccessPoint(token) || opensHackMenu(token));   // GM keeps all buttons
         elementOf(html)?.classList?.toggle("cpr-net-foreign-ap", foreign);
     });
 });
@@ -176,7 +180,7 @@ Hooks.once("setup", () => {
     CONFIG.Token.objectClass = class NetArchToken extends Base {
         netClick = false;
         canOpenNetMenu(event) {
-            return !!isAccessPoint(this) && canvas.activeLayer === canvas.tokens && this.isVisible && !this.isPreview
+            return (!!isAccessPoint(this) || opensHackMenu(this)) && canvas.activeLayer === canvas.tokens && this.isVisible && !this.isPreview
                 && !canvas.controls?.ruler?.active && !(CONFIG.Canvas.rulerClass?.canMeasure && event?.type === "pointerdown");
         }
         useNetMenu(event) {
