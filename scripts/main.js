@@ -3,6 +3,7 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.5.2: "Show to Players" and "Close for Players" are buttons in the title bar of the NET window; gone from the GM row at the bottom.
  * v2.5.1: the thick and the pulsing frame of the active token have a colour setting each; "Pathfinder reveals floors" is on by default.
  * v2.5.0: option "Pathfinder reveals floors" (Core rules p. 199-200).
  *   NET Architect: the automatic name starts with the DV ("DV6-10" when mixed), then the floors of the longest way and the

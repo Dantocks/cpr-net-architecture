@@ -1069,10 +1069,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         window: {
             resizable: true, minimizable: true,
             // the ⋮ menu (GM only – without entries V13 hides the button)
-            // actions named like in Foundry / Combat HUD dX: its "Window buttons" setting then has one row for all windows
             controls: [
-                { action: "showPlayers", icon: "fa-solid fa-eye", label: "Show to Players", visible: () => !!game.user?.isGM },
-                { action: "dxCloseForPlayers", icon: "fa-solid fa-eye-slash", label: "Close for Players", visible: () => !!game.user?.isGM },
                 { action: "openScene", icon: "fa-solid fa-map", label: "Open Scene", visible: () => !!game.user?.isGM },
                 { action: "configureScene", icon: "fa-solid fa-gear", label: "Configure Scene", visible: () => !!game.user?.isGM },
             ],
@@ -1139,12 +1136,16 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         this.setActive(next.id);
     }
     // ---------- window ----------
-    /** Copy UUID in the title bar, as in the sheets of V13 (right-click: the id) – of the NET scene, GM only */
+    /** GM only, in the title bar: Show to Players, Close for Players (v2.5.2, before the ⋮ menu) and Copy UUID of the NET scene,
+     *  as in the sheets of V13 (right-click: the id). The actions are named like in Foundry / Combat HUD dX: its "Window
+     *  buttons" setting knows them and moves them into the menu when the user wants that */
     async _renderFrame(options) {
         const frame = await super._renderFrame(options);
         if (game.user?.isGM) {
+            const button = (action, icon, text) => `<button type="button" class="header-control icon fa-solid ${icon}" data-action="${action}" data-tooltip="${text}" aria-label="${text}"></button>`;
+            this.window.controls.insertAdjacentHTML("beforebegin", button("showPlayers", "fa-eye", "Show to Players") + button("dxCloseForPlayers", "fa-eye-slash", "Close for Players"));
             const label = esc(game.i18n.localize("SHEETS.CopyUuid"));
-            this.window.close.insertAdjacentHTML("beforebegin", `<button type="button" class="header-control icon fa-solid fa-passport" data-action="copyUuid" data-tooltip="${label}" aria-label="${label}"></button>`);
+            this.window.close.insertAdjacentHTML("beforebegin", button("copyUuid", "fa-passport", label));
         }
         return frame;
     }
@@ -1195,7 +1196,6 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         <button type="button" class="cprnet-netview-jackout" data-net-jackout data-can="${canJackOut ? 1 : 0}" data-glued="${glued && !gm ? 1 : 0}" data-name="${esc(runner?.name ?? "")}"><i class="fas fa-plug-circle-xmark"></i> Jack Out</button>
         </div>
         ${gm ? `<div class="cprnet-netview-row is-gm"><span class="cprnet-netview-gmlabel">GM</span>
-        <button type="button" class="cprnet-netview-gm" data-net-show title="Open this NET architecture window for all players"><i class="fas fa-users"></i> Show to Players</button>
         <button type="button" class="cprnet-netview-gm" data-net-reveal title="Reveal everything: every floor, arrow, Black ICE and Demon of this architecture becomes visible (&quot;Reset Net Arch&quot; hides it again). Hidden drawings, like your notes, stay hidden"><i class="fas fa-eye"></i> Reveal everything</button>
         <button type="button" class="cprnet-netview-gm" data-net-savestart title="Save the current positions of all Black ICE / Demons as the start for &quot;Reset Net Arch&quot;"><i class="fas fa-floppy-disk"></i> Save Start</button>
         <span class="cprnet-netview-sep"></span>
@@ -1291,7 +1291,6 @@ class NetView extends foundry.applications.api.ApplicationV2 {
             ui.notifications.info(`Start positions saved for ${n} token(s).`);
         })().catch(report));
         footer.querySelector("[data-net-reveal]")?.addEventListener("click", () => void revealAll(this.scene).then(n => ui.notifications.info(n ? `Revealed ${n} hidden element(s) of this NET architecture.` : "Everything is already visible.")).catch(report));
-        footer.querySelector("[data-net-show]")?.addEventListener("click", () => this.showToPlayers());
         this.drawStealth();
     }
     showToPlayers() {
