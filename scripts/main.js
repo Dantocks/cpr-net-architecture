@@ -3,6 +3,10 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.5.0: option "Pathfinder reveals floors" (Core rules p. 199-200).
+ *   NET Architect: the automatic name starts with the DV ("DV6-10" when mixed), then the floors of the longest way and the
+ *   branches: "DV8 6F2B 1File 2CN Wis Hel Imp".
+ *   GM notes on the floors are about as large as the floor's name, only long ones get smaller; line breaks in the NET window.
  * v2.4.0: NET Architect: automatic name that tells what is inside ("8F 1File 2CN Hellhound Wisp Imp"); players no longer see
  *   the scene's name in the title of the NET window, only its navigation name or "NET Architecture"; NET Architect: info card when
  *   hovering a Black ICE / Demon in the floor menu, double-click a floor opens its sheet.

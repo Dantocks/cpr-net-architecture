@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.4.0
+# Easy Net Arch (Cyberpunk RED) v2.5.0
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -45,7 +45,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
   - **Demons** sit on a Control Node or get a floor of their own – you are asked when you pick one, the generator has the checkbox **Demon floor**
   - **Only what the rules allow:** no branch before the second floor of the main row, one Demon per floor and per six floors. **Root always sits at the end of the longest way** and moves there by itself. **Build scene** needs 3 to 18 floors and one way that is the longest. What you put on a floor is up to you – the same type twice in a row is fine by hand
   - **Info card:** hover a Black ICE or Demon in the floor menu's list to see its values and effect from the actor's sheet; **double-click** a floor to open the sheet of its Black ICE or Demon
-  - **Automatic name** (checkbox **Auto Name**, on by default) tells what is inside, e.g. `8F 1File 2CN Hellhound Wisp Imp`: 8 floors, 1 File, 2 Control Nodes, the Black ICE and the Demon – shortened to fit one line; type a name of your own to switch it off
+  - **Automatic name** (checkbox **Auto Name**, on by default) tells what is inside, e.g. `DV8 6F2B 1File 2CN Wis Hel Imp`: DV 8 (`DV6-10` when mixed), 6 floors on the longest way, 2 branches, 1 File, 2 Control Nodes, the Black ICE and the Demon – shortened to fit one line; type a name of your own to switch it off
   - Players don't see the scene's name in the NET window, only its **navigation name** (scene configuration) or "NET Architecture"
   - **Build scene** creates the scene in the folder `Net` with the system's floor images (animated or still), floor types and DVs set and the tokens above their floors (hidden from players)
   - The Black ICE / Demon actors still come from your Actors tab
@@ -53,6 +53,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Jack In / Jack Out** from the token's right-click menu – your Netrunner stays selected
 - **NET window** showing the architecture: floors, branches, passages, Black ICE and Demons
 - **⋮ menu** in the title bar of the NET window (GM): **Show to Players**, **Close for Players** (the runs go on – Jack In on the Access Point reopens the window), **Open Scene**, **Configure Scene** – plus Copy UUID of the NET scene
+- **Pathfinder reveals floors** (option, off by default): the roll opens the map by itself – by the Core rules (as many floors as the roll, up to the first uncracked Password with a higher DV; players don't see the DVs until a Netrunner enters the floor)
 - **Reveal everything** (GM) shows all floors, arrows, Black ICE and Demons – hidden drawings (your notes in the scene) stay hidden
 - Runners only see the floors they have already reached
 - All **NET actions** with chat cards and the system's own dice (Dice So Nice works)
@@ -97,7 +98,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.4.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.5.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

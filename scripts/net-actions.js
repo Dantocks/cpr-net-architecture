@@ -521,7 +521,7 @@ function cardHTML(s) {
                 ? (s.dv === null || s.dv === undefined
                     ? `<p class="cprnet-combat-outcome"><i class="fas fa-network-wired cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(s.runner.name)}: ${s.runnerRoll?.total} · DV unknown</strong></p><div class="cprnet-net-controls cprnet-defense-controls" data-net-gm="dv"></div>`
                     : `<p class="cprnet-combat-outcome"><i class="fas fa-network-wired cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(s.runner.name)} <span class="${s.outcome === "success" ? "cprnet-hit" : "cprnet-miss"}">${verdict}</span> vs DV${s.dv}</strong></p>`)
-                : `<p class="cprnet-combat-outcome"><i class="fas fa-network-wired cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(s.runner.name)}: ${s.runnerRoll?.total}</strong></p><small>${esc(s.floor)}</small>`);
+                : `<p class="cprnet-combat-outcome"><i class="fas fa-network-wired cprnet-net-result-icon" aria-hidden="true"></i><strong class="cprnet-result-summary">${esc(s.runner.name)}: ${s.runnerRoll?.total}</strong></p>${s.map ? `<p class="cprnet-pending-status">${s.map.seen ? `${s.map.seen} new floor${s.map.seen === 1 ? "" : "s"} on the map` : "Nothing new on the map"}${s.map.stop ? ` – ${esc(s.map.stop)} blocks the view` : ""}</p>` : ""}<small>${esc(s.floor)}</small>`);
     }
     else if (isMulti(s)) {
         body = multiBody(s);
@@ -813,6 +813,16 @@ export async function clearPassages(scene) {
         await scene.updateEmbeddedDocuments("Tile", updates);
 }
 /** primary GM: a resolved Backdoor / Slide card opens the floor */
+/** v2.5.0: a Pathfinder card that has not drawn its map yet – for the primary GM */
+export function openPathfinder(message) {
+    const s = foundry.utils.getProperty(message, `flags.${MODULE}.${CARD_FLAG}`);
+    return s?.type === "check" && s.action === "pathfinder" && s.state === "resolved" && !s.map && Number.isFinite(s.runnerRoll?.total) ? s : undefined;
+}
+/** what the Netrunner has learned, on its card: { seen: new floors, stop: what blocks the view } */
+export async function recordMap(message, map) {
+    const s = { ...foundry.utils.deepClone(foundry.utils.getProperty(message, `flags.${MODULE}.${CARD_FLAG}`)), map };
+    await message.update({ content: cardHTML(s), [`flags.${MODULE}.${CARD_FLAG}`]: s });
+}
 async function recordPassage(message) {
     if (primaryGM()?.id !== game.user?.id)
         return;

@@ -449,7 +449,7 @@ export function layoutOf(plan) {
             addArrow(G * (1 + 4 * level), G * (3 + 4 * r));
             tokenSpots(f.tokens.length).forEach((s, k) => tokens.push({ uuid: f.tokens[k], x: x + s.dx * G, y: y - s.dy * G }));
             if (f.note?.trim())
-                notes.push({ x: x + 8, y: y + 8, text: f.note.trim() });
+                notes.push({ x, y, text: f.note.trim() });
         });
         // a branch: down from the middle of its parent floor, then right into its first floor
         if (row.from) {
@@ -535,6 +535,46 @@ export async function buildScene(plan, folderId) {
     ui.notifications.info(`NET Architect: "${name}" built – ${floors} floors, ${count} token${count === 1 ? "" : "s"} (hidden from players)${folder ? ` in the folder "${folder.name}"` : ""}.`);
     return scene;
 }
+const NOTE = { x: 10, width: 3 * G - 20, top: 12, icon: 96, bottom: 226, max: 44, min: 14 };
+/** v2.5.0: a GM note as large as the floor's name, smaller only when the text is long; it stays above the name and, as long
+ *  as there is room, below the icon in the corner. The line breaks are fixed, so scene and NET window look the same */
+export function fitNote(text) {
+    const ctx = document.createElement("canvas").getContext("2d"), words = String(text).trim().split(/\s+/);
+    const linesAt = (size, force) => {
+        ctx.font = `${size}px "${CONFIG.defaultFontFamily ?? "Signika"}"`;
+        const wide = (s) => ctx.measureText(s).width + 6 > NOTE.width, lines = [""];
+        for (let word of words) {
+            const next = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+            if (!wide(next)) {
+                lines[lines.length - 1] = next;
+                continue;
+            }
+            if (wide(word) && !force)
+                return null;   // a long word is only cut once the text would get too small
+            if (lines.at(-1))
+                lines.push("");
+            while (wide(word)) {
+                let k = word.length - 1;
+                while (k > 1 && wide(word.slice(0, k)))
+                    k--;
+                lines[lines.length - 1] = word.slice(0, k);
+                lines.push("");
+                word = word.slice(k);
+            }
+            lines[lines.length - 1] = word;
+        }
+        return lines;
+    };
+    const fitIn = (top, from, to) => {
+        for (let size = from; size >= to; size -= 2) {
+            const lines = linesAt(size, size < 30), height = Math.ceil((lines?.length ?? 0) * size * 1.25) + 8, room = NOTE.bottom - top;
+            if (lines && (height <= room || size <= NOTE.min))
+                return { text: lines.join("\n"), size, y: top + Math.max(0, Math.round((room - height) / 2)), height: Math.min(height, room) };
+        }
+        return null;
+    };
+    return fitIn(NOTE.icon, NOTE.max, 32) ?? fitIn(NOTE.top, NOTE.max, NOTE.min);
+}
 /** floors, tokens and notes; the scene is viewed before the tokens come, as Foundry counts the numbers in their names
  *  ("Wisp (1)") in the viewed scene and fails without one */
 async function fillScene(scene, layout) {
@@ -550,13 +590,14 @@ async function fillScene(scene, layout) {
         await scene.createEmbeddedDocuments("Token", [obj]);   // one by one: the next number counts this token
     }
     if (layout.notes.length)
-        await scene.createEmbeddedDocuments("Drawing", layout.notes.map(n => ({ x: n.x, y: n.y, shape: { type: "r", width: 3 * G - 16, height: 60 }, text: n.text,
-            fontSize: 22, textColor: "#ffffff", fillAlpha: 0, strokeAlpha: 0, hidden: true, locked: true })));
+        await scene.createEmbeddedDocuments("Drawing", layout.notes.map(n => ({ n, fit: fitNote(n.text) })).map(({ n, fit }) => ({ x: n.x + NOTE.x, y: n.y + fit.y,
+            shape: { type: "r", width: NOTE.width, height: fit.height }, text: fit.text, fontSize: fit.size, textColor: "#ffffff", fillType: 1, fillColor: "#000000", fillAlpha: 0.75, strokeAlpha: 0, hidden: true, locked: true })));
 }
 
 // ---------- name ----------
 const NAME_MAX = 31; // fits into one line of the Scenes tab
-/** v2.4.0: what is inside, e.g. "8F 1File 2CN Hellhound Wisp Imp": floors, Files, Control Nodes, Black ICE, Demons.
+/** v2.4.0: what is inside, e.g. "DV8 6F2B 1File 2CN Wis Hel Imp": DV ("DV6-10" when mixed), floors
+ *  of the longest way and number of branches, Files, Control Nodes, Black ICE, Demons.
  *  Too long: three letters per name, then only the number of Black ICE */
 export function autoName(plan) {
     const floors = plan.rows.flatMap(r => r.floors), count = (type) => floors.filter(f => f.type === type).length;
@@ -572,7 +613,8 @@ export function autoName(plan) {
             n.set(x, (n.get(x) ?? 0) + 1);
         return [...n].map(([x, k]) => (k > 1 ? k : "") + x);
     };
-    const start = [`${floors.length}F`, count("file") ? `${count("file")}File` : "", count("control") ? `${count("control")}CN` : ""];
+    const dvs = floors.filter(f => WITH_DV.has(f.type) && Number(f.dv)).map(f => Number(f.dv)), low = Math.min(...dvs), high = Math.max(...dvs);
+    const start = [dvs.length ? `DV${low}${high > low ? `-${high}` : ""}` : "", `${Math.max(...plan.rows.map(r => r.start + r.floors.length))}F${plan.rows.length > 1 ? `${plan.rows.length - 1}B` : ""}`, count("file") ? `${count("file")}File` : "", count("control") ? `${count("control")}CN` : ""];
     const join = (i, d) => [...start, ...i, ...d].filter(Boolean).join(" ");
     const all = ice.length ? [`${ice.length}ICE`] : [], iceShort = group(ice.map(short)), demonShort = group(demons.map(short));
     const tries = [join(group(ice), group(demons)), join(iceShort, group(demons)), join(iceShort, demonShort), join(all, group(demons)), join(all, demonShort)];
@@ -727,7 +769,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             .map(([v, l]) => `<option value="${v}" ${g.demon === v ? "selected" : ""}>${l}</option>`).join("");
         const head = `<section class="cprnet-arch-head">
         <label class="cprnet-arch-name">Name <input type="text" data-plan="name" value="${esc(p.name)}" title="${esc(p.name)}"></label>
-        <label class="cprnet-arch-check" title="Names the architecture after its contents: F = all floors, File, CN = Control Nodes, Black ICE, Demons. Only the GM sees this name."><input type="checkbox" data-plan="autoName" ${p.autoName ? "checked" : ""}> Auto Name</label>
+        <label class="cprnet-arch-check" title="Names the architecture after its contents: DV, F = floors of the longest way, B = branches, File, CN = Control Nodes, Black ICE, Demons. Only the GM sees this name."><input type="checkbox" data-plan="autoName" ${p.autoName ? "checked" : ""}> Auto Name</label>
         <label>Difficulty <select data-plan="dv" title="Sets the DV of every Password, File and Control Node">${DVS.map(d => `<option value="${d}" ${p.dv === d ? "selected" : ""}>DV ${d}</option>`).join("")}</select></label>
         <label class="cprnet-arch-check"><input type="checkbox" data-plan="animated" ${p.animated ? "checked" : ""}> animated</label>
       </section>

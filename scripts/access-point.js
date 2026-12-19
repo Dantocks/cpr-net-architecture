@@ -8,7 +8,7 @@
 import { Dialog, elementOf, freeMove, primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
 import { runnerAttackItems, glueOf, setForceOut, postUnsafeCard, linkUnsafeSummary, iceMetOnCards } from "./runner-combat.js";
 import { programItems, rezzedText } from "./programs.js";
-import { attackerLeft, ATTACK_USES_FLAG, derezAll, actionsForKinds, configureFloor, FLOOR_KINDS, floorInfo, ICE_ACTIONS, RUNNER_ACTIONS, runNetAction, startIceAction, hasPassed, passageOpen, togglePassage, clearPassages, restoreRez, postJackOutSummary, goingQuiet, stealthOf, isStealthed, postStealthCard, stealthResult } from "./net-actions.js";
+import { attackerLeft, ATTACK_USES_FLAG, derezAll, actionsForKinds, configureFloor, FLOOR_KINDS, floorInfo, ICE_ACTIONS, RUNNER_ACTIONS, runNetAction, startIceAction, hasPassed, passageOpen, togglePassage, clearPassages, restoreRez, postJackOutSummary, goingQuiet, stealthOf, isStealthed, postStealthCard, stealthResult, openPathfinder, recordMap } from "./net-actions.js";
 const MODULE = "cpr-net-architecture";
 const CHANNEL = "module.cpr-net-architecture";
 const AP_FLAG = "accessPoint";
@@ -169,8 +169,56 @@ async function revealAll(scene) {
         await scene.updateEmbeddedDocuments("Drawing", drawings);
     if (tokens.length)
         await scene.updateEmbeddedDocuments("Token", tokens);
+    await forgetMap(scene, Array.from(scene.tiles ?? []));
     return tiles.length + drawings.length + tokens.length;
 }
+// ---------- Pathfinder (v2.5.0, setting): the roll reveals floors ----------
+const MAP_FLAG = "netMapOnly"; // a floor only known from the map: its picture is shown to players without the DV
+/** the floors behind the Netrunner's floor a Pathfinder roll shows (Core p. 199-200): as many floors as the roll, up to and
+ *  including the first uncracked Password with a higher DV (one without a DV blocks, too) */
+function pathfinderFloors(scene, runner, total) {
+    const floors = floorList(scene), grid = gridOf(scene), tree = floorTree(scene);
+    const start = floorAtPoint(floors, { x: posX(runner) + (runner.width || 1) * grid / 2, y: posY(runner) + (runner.height || 1) * grid / 2 });
+    const seen = [], blocks = [], done = new Set(), queue = start ? [{ floor: start, steps: 0 }] : [];
+    while (queue.length) {
+        const { floor, steps } = queue.shift();
+        if (done.has(floor.id))
+            continue;
+        done.add(floor.id);
+        const tile = floor.type === "tile" ? scene.tiles.get(floor.id) : undefined, info = tile ? floorInfo(tile, []) : undefined;
+        const stops = !!info?.kinds.has("password") && !hasPassed(tile, runner.actorId) && (info.dv === null || info.dv > total);
+        if (floor !== start)
+            seen.push(floor);
+        if (stops)
+            blocks.push(floor);
+        else if (steps < total)
+            queue.push(...[...tree.values()].filter(n => n.parent === floor.id).map(n => ({ floor: n.floor, steps: steps + 1 })));
+    }
+    return { seen, blocks };
+}
+/** primary GM: a Pathfinder card reveals its floors – arrows and Black ICE / Demons follow (see updateTile) */
+async function drawMap(message) {
+    if (primaryGM()?.id !== game.user?.id)
+        return;
+    const s = game.settings.get(MODULE, "netPathfinderReveal") ? openPathfinder(message) : undefined;
+    const scene = s ? game.scenes?.get(s.scene) : undefined, runner = scene?.tokens?.get(s?.runner?.token ?? "");
+    if (!runner || !isRunnerToken(runner))
+        return;
+    const { seen, blocks } = pathfinderFloors(scene, runner, s.runnerRoll.total);
+    const open = seen.filter(f => f.type === "tile" && f.hidden);
+    if (open.length)
+        await scene.updateEmbeddedDocuments("Tile", open.map(f => ({ _id: f.id, hidden: false, [`flags.${MODULE}.${MAP_FLAG}`]: true })));
+    const stop = blocks.length ? `the Password on ${blocks.map(f => f.label.replace(/:.*/, "")).join(" and ")}` : "";
+    await recordMap(message, { seen: open.length, stop });
+}
+/** GM: the DVs of these floors become visible */
+const forgetMap = async (scene, tiles) => {
+    const updates = tiles.filter(t => flagOf(t, MAP_FLAG)).map(t => ({ _id: t.id, [`flags.${MODULE}.-=${MAP_FLAG}`]: null }));
+    if (updates.length)
+        await scene.updateEmbeddedDocuments("Tile", updates);
+};
+/** the system's floor pictures exist without a DV, too ("PasswordDV8.webm" → "Password.webm") */
+const withoutDV = (src) => String(src).replace(/(ControlNode|Password|File)DV\d+(?=\.\w+$)/i, "$1");
 // ---------- GM: move Black ICE / Demons floor by floor ----------
 const isIce = (token) => ["blackIce", "demon"].includes(String(token?.actor?.type));
 /** the floor a Black ICE / Demon belongs to: the one it stands on, otherwise the floor right below it in its column
@@ -1433,7 +1481,7 @@ class NetView extends foundry.applications.api.ApplicationV2 {
         const tileHTML = (t) => {
             const sx = Number(t.texture?.scaleX ?? 1) || 1, sy = Number(t.texture?.scaleY ?? 1) || 1;
             const style = `${box(t.x, t.y, t.width, t.height)};opacity:${t.hidden ? 0.5 : t.alpha ?? 1};transform:rotate(${t.rotation || 0}deg) scale(${Math.sign(sx)},${Math.sign(sy)})`;
-            return media(t.texture.src, "cprnet-netview-tile", style);
+            return media(!gm && flagOf(t, MAP_FLAG) ? withoutDV(t.texture.src) : t.texture.src, "cprnet-netview-tile", style);
         };
         for (const t of tiles.filter(t => !(t.elevation >= fgElevation)))
             parts.push(tileHTML(t));
@@ -2090,10 +2138,12 @@ function drawingSVG(d) {
     else if (Array.isArray(d.shape.points) && d.shape.points.length > 3)
         shape = `<polyline points="${d.shape.points.join(" ")}" ${fill} ${stroke}/>`;
     const text = String(d.text ?? "").trim();
-    const label = text ? `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" dominant-baseline="middle" fill="${esc(d.textColor ?? "#fff")}" font-size="${d.fontSize ?? 48}" font-family="${esc(d.fontFamily ?? "Signika")}">${esc(text)}</text>` : "";
+    // v2.5.0: one <tspan> per line and a dark outline like on the canvas
+    const size = Number(d.fontSize) || 48, lines = text.split("\n"), step = size * 1.25;
+    const label = text ? `<text text-anchor="middle" dominant-baseline="middle" fill="${esc(d.textColor ?? "#fff")}" stroke="#000" stroke-width="${Math.max(3, size / 8)}" stroke-linejoin="round" paint-order="stroke" font-size="${size}" font-family="${esc(d.fontFamily || "Signika")}">${lines.map((line, i) => `<tspan x="${w / 2}" y="${h / 2 + (i - (lines.length - 1) / 2) * step}">${esc(line)}</tspan>`).join("")}</text>` : "";
     if (!shape && !label)
         return "";
-    return `<svg class="cprnet-netview-drawing${d.hidden ? " is-hidden" : ""}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="left:${d.x}px;top:${d.y}px;width:${w}px;height:${h}px;transform:rotate(${d.rotation || 0}deg)">${shape}${label}</svg>`;
+    return `<svg class="cprnet-netview-drawing${d.hidden ? " is-hidden" : ""}${text ? " has-text" : ""}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="left:${d.x}px;top:${d.y}px;width:${w}px;height:${h}px;transform:rotate(${d.rotation || 0}deg)">${shape}${label}</svg>`;
 }
 function openView(ap, tokenId) {
     const data = accessPointData(ap);
@@ -2437,6 +2487,8 @@ export function registerAccessPoints() {
         if (typeof changes?.hidden !== "boolean" || !game.user?.isGM || primaryGM()?.id !== game.user?.id)
             return;
         const scene = tile.parent, tree = floorTree(scene), node = tree.get(tile.id);
+        if (changes.hidden)
+            void forgetMap(scene, [tile]);
         if (!node || node.floor.type !== "tile")
             return;
         const floor = node.floor, hidden = changes.hidden;
@@ -2541,6 +2593,12 @@ export function registerAccessPoints() {
         hint: "When a Netrunner (not stealthed) enters the floor of Black ICE it has not met yet, a chat card is posted: the GM rolls the Black ICE's SPD, then the Netrunner makes the Speed check.",
         scope: "world", config: true, type: Boolean, default: true,
     });
+    game.settings.register(MODULE, "netPathfinderReveal", {
+        name: "NET: Pathfinder reveals floors",
+        hint: "Core rules (p. 199-200): a Pathfinder roll reveals as many floors behind the Netrunner as its total, up to and including the first uncracked Password with a higher DV. The players don't see the DVs until a Netrunner enters the floor. Black ICE, Demons and arrows are revealed with their floor. Off: the GM reveals floors by hand.",
+        scope: "world", config: true, type: Boolean, default: false,
+    });
+    Hooks.on("createChatMessage", (message) => { void drawMap(message).catch(error => console.error(MODULE, "Pathfinder", error)); });
     // NET Actions counter: show the new value in the Netrunner's window(s)
     Hooks.on("updateToken", (doc, changes) => {
         if (foundry.utils.getProperty(changes ?? {}, `flags.${MODULE}.${ACTIONS_FLAG}`) === undefined && foundry.utils.getProperty(changes ?? {}, `flags.${MODULE}.${PENALTY_FLAG}`) === undefined)
@@ -2592,6 +2650,13 @@ export function registerAccessPoints() {
         if (!flagOf(doc, RUN_FLAG))
             return;
         const report = (error) => console.error(MODULE, "NET encounter", error);
+        // a floor known from the map is entered: from now on its DV is shown as usual
+        if (primaryGM()?.id === game.user?.id) {
+            const grid = gridOf(doc.parent), at = { x: (changes.x ?? posX(doc)) + (doc.width || 1) * grid / 2, y: (changes.y ?? posY(doc)) + (doc.height || 1) * grid / 2 };
+            const floor = floorAtPoint(floorList(doc.parent), at), tile = floor?.type === "tile" ? doc.parent.tiles.get(floor.id) : undefined;
+            if (tile)
+                void forgetMap(doc.parent, [tile]).catch(report);
+        }
         if (isStealthed(doc))
             void stealthEncounter(doc).catch(report);
         else

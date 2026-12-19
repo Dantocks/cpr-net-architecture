@@ -278,6 +278,7 @@
 .cprnet-netview .cprnet-netview-bg, .cprnet-netview .cprnet-netview-tile { max-width: none; border: 0; object-fit: fill; transform-origin: center; }
 .cprnet-netview .cprnet-netview-drawing { overflow: visible; transform-origin: center; }
 .cprnet-netview .cprnet-netview-drawing.is-hidden { opacity: .5; }
+.cprnet-netview .cprnet-netview-drawing.is-hidden.has-text { opacity: .9; }
 .cprnet-netview .cprnet-netview-floor { box-sizing: border-box; border: 2px solid #64f1df; box-shadow: 0 0 12px #64f1df88, inset 0 0 18px #64f1df33; }
 .cprnet-netview .cprnet-netview-token { transition: left .25s ease, top .25s ease; }
 .cprnet-netview .cprnet-netview-token img { width: 100%; height: 100%; object-fit: contain; border: 0; max-width: none; filter: drop-shadow(0 0 3px #000); }
