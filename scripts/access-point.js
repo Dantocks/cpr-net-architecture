@@ -495,6 +495,69 @@ function targetCombat() {
     return here.find(c => c.active && c.started) ?? here.find(c => c.active) ?? here.find(c => c.started) ?? here[0]
         ?? (sceneId ? undefined : game.combats?.viewed ?? game.combat ?? undefined);
 }
+/** v2.6.0 (setting): Black ICE / Demons enter at the top of the Initiative Queue (Core p. 205, 212) while the Netrunner's Turn
+ *  goes on – so their first Turn comes in the next round */
+const iceWaits = () => game.settings.get(MODULE, "netIceNextRound");
+const isIceCombatant = (c) => isIce({ actor: c.actor ?? c.token?.actor });
+const topInitiative = (combat) => Math.max(-Infinity, ...Array.from(combat.combatants ?? []).filter(c => Number.isFinite(c.initiative)).map(c => c.initiative));
+/** is a jacked-in Netrunner (its NET token or its body) part of this encounter? */
+const hasNetrunner = (combat) => Array.from(game.scenes ?? []).some(scene => Array.from(scene.tokens ?? []).some(t => {
+    const source = flagOf(t, `${RUN_FLAG}.source`);
+    return isRunnerToken(t) && Array.from(combat.combatants ?? []).some(c => c.tokenId === t.id || (source && c.token?.uuid === source)
+        || (t.actorLink && c.actorId && c.actorId === t.actorId && c.token?.actorLink));
+}));
+/** index of the first one who is neither Black ICE nor Demon (-1: nobody, or the encounter has no Netrunner / no ICE) */
+function firstTurnWithoutIce(combat) {
+    if (!iceWaits() || !combat.turns.some(isIceCombatant) || !hasNetrunner(combat))
+        return -1;
+    const skip = !!combat.settings?.skipDefeated, first = combat.turns.findIndex(c => !isIceCombatant(c) && !(skip && c.isDefeated));
+    return first >= 0 ? first : combat.turns.findIndex(c => !isIceCombatant(c));
+}
+function registerIceInitiative() {
+    let starting;
+    // the encounter starts: round 1 begins with the first one who is neither Black ICE nor Demon
+    Hooks.on("combatStart", (combat, updateData) => {
+        const first = firstTurnWithoutIce(combat);
+        starting = first < 0 ? undefined : combat.id;
+        if (first >= 0)
+            updateData.turn = first;
+    });
+    // Combat HUD dX gives the first Turn to the highest Initiative itself (at the start, or after late rolls): in round 1 such a
+    // correction never ends on Black ICE. Next / Previous Turn carry a direction and stay as they are.
+    Hooks.on("preUpdateCombat", (combat, changes, options) => {
+        if (combat.round !== 1 || options.direction || typeof changes.turn !== "number" || "round" in changes)
+            return;
+        const target = combat.turns[changes.turn];
+        if (!target || target.id === combat.combatant?.id || !isIceCombatant(target))
+            return;
+        const first = firstTurnWithoutIce(combat);
+        if (first >= 0)
+            changes.turn = first;
+    });
+    // … and those without an Initiative go to the top, otherwise they would still act at the end of round 1
+    Hooks.on("updateCombat", (combat, changes) => {
+        if (starting !== combat.id || changes.round !== 1)
+            return;
+        starting = undefined;
+        let top = topInitiative(combat);
+        if (!Number.isFinite(top))
+            return; // nobody has rolled yet
+        const updates = combat.turns.filter(c => isIceCombatant(c) && !Number.isFinite(c.initiative)).map(c => ({ _id: c.id, initiative: ++top }));
+        if (updates.length)
+            void combat.updateEmbeddedDocuments("Combatant", updates).catch(error => console.error(MODULE, "Initiative", error));
+    });
+    // added to a running encounter: at once at the top; Foundry keeps the current Turn
+    Hooks.on("preCreateCombatant", (doc, _data, options) => {
+        const combat = doc.parent;
+        if (!combat?.started || Number.isFinite(doc.initiative) || !isIceCombatant(doc) || !iceWaits())
+            return;
+        const top = Math.max(topInitiative(combat), options.cprnetTop ?? -Infinity);
+        if (!Number.isFinite(top))
+            return;
+        options.cprnetTop = top + 1;
+        doc.updateSource({ initiative: top + 1 });
+    });
+}
 /** v2.1.2: an encounter that only has NET tokens, or nobody. It never belongs to a scene: Foundry's server unlinks an
  *  encounter as soon as a combatant of another scene joins it */
 function isLooseNetCombat(combat, netScene) {
@@ -1507,8 +1570,9 @@ class NetView extends foundry.applications.api.ApplicationV2 {
             const stealth = flagOf(t, RUN_FLAG) ? stealthOf(t) : undefined;
             const stealthClass = stealth === "active" ? " is-stealth" : stealth === "establishing" ? " is-stealth-pending" : "";
             const badge = stealth === "active" || stealth === "establishing" ? `<span class="cprnet-netview-stealth-badge" title="${stealth === "active" ? "Stealthed" : "Jacking In quietly"}"><i class="fas fa-user-secret"></i></span>` : "";
+            const over = overlayOf(t), overlay = over ? `<img class="cprnet-netview-overlay" src="${esc(over.img)}" alt="${esc(over.name)}">` : "";
             parts.push(`<div class="cprnet-netview-token${own ? " is-own" : ""}${act ? " is-active" : ""}${this.canControl(t) ? " is-controllable" : ""}${stealthClass}${t.hidden ? " is-hidden" : ""}" data-token="${t.id}" title="${esc(t.name)}${stealth === "active" ? " – stealthed" : ""}${isNpcRunner(t) ? `&#10;${esc(rezzedText(t.actor))}` : ""}"
-        style="${box(posX(t), posY(t), (t.width || 1) * grid, (t.height || 1) * grid)};opacity:${t.hidden ? 0.5 : t.alpha ?? 1}"><img src="${esc(src)}" alt="" style="transform:rotate(${t._source?.rotation || 0}deg) scale(${sx},${sy})">${badge}</div>`);
+        style="${box(posX(t), posY(t), (t.width || 1) * grid, (t.height || 1) * grid)};opacity:${t.hidden ? 0.5 : t.alpha ?? 1}"><img src="${esc(src)}" alt="" style="transform:rotate(${t._source?.rotation || 0}deg) scale(${sx},${sy})">${overlay}${badge}</div>`);
         }
         for (const t of tiles.filter(t => t.elevation >= fgElevation))
             parts.push(tileHTML(t));
@@ -2112,6 +2176,18 @@ class NetView extends foundry.applications.api.ApplicationV2 {
     }
 }
 /** a Netrunner token in a NET scene */
+/** v2.6.0: the large symbol over a token, as Foundry draws it in the scene (e.g. the skull of "Defeated") – from the actor's
+ *  status, otherwise from a combatant marked as defeated: the token itself or the body of this Netrunner */
+function overlayOf(t) {
+    const effect = Array.from(t.actor?.temporaryEffects ?? []).findLast(e => e.img && e.getFlag("core", "overlay"));
+    if (effect)
+        return { img: effect.img, name: effect.name };
+    const source = flagOf(t, `${RUN_FLAG}.source`);
+    if (!Array.from(game.combats ?? []).some(c => Array.from(c.combatants ?? []).some(cb => cb.defeated && (cb.tokenId === t.id || (source && cb.token?.uuid === source)))))
+        return;
+    const dead = CONFIG.statusEffects.find(e => e.id === CONFIG.specialStatusEffects.DEFEATED);
+    return { img: dead?.img ?? "icons/svg/skull.svg", name: game.i18n.localize(dead?.name ?? "COMBAT.CombatantDefeated") };
+}
 const isRunnerToken = (t) => !!flagOf(t, RUN_FLAG);
 /** NET window: what a user sees of a token – hidden tokens only the GM; a stealthed Netrunner (Going Quiet, also while
  *  jacking in quietly) only the GM and its owners, not the other players */
@@ -2611,6 +2687,12 @@ export function registerAccessPoints() {
         scope: "world", config: true, type: Boolean, default: true,
     });
     Hooks.on("createChatMessage", (message) => { void drawMap(message).catch(error => console.error(MODULE, "Pathfinder", error)); });
+    game.settings.register(MODULE, "netIceNextRound", {
+        name: "NET: Black ICE acts from the next round on",
+        hint: "Black ICE and Demons enter the Initiative Queue at the top (Core p. 205, 212), while the Netrunner finishes the current Turn. An encounter with a jacked-in Netrunner therefore starts with the first one who is neither Black ICE nor Demon. Black ICE and Demons added to a running encounter get the top Initiative automatically. Either way they act from the next round on.",
+        scope: "world", config: true, type: Boolean, default: true,
+    });
+    registerIceInitiative();
     // NET Actions counter: show the new value in the Netrunner's window(s)
     Hooks.on("updateToken", (doc, changes) => {
         if (foundry.utils.getProperty(changes ?? {}, `flags.${MODULE}.${ACTIONS_FLAG}`) === undefined && foundry.utils.getProperty(changes ?? {}, `flags.${MODULE}.${PENALTY_FLAG}`) === undefined)
@@ -2684,6 +2766,9 @@ export function registerAccessPoints() {
     });
     Hooks.on("updateActor", (actor) => { if (["blackIce", "demon"].includes(String(actor?.type)))
         redrawScene(); });
+    // defeated (Combat Tracker, Combat HUD dX) and other large status symbols
+    for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "updateCombatant", "deleteCombatant", "deleteCombat"])
+        Hooks.on(hook, () => redrawScene());
     // programs rezzed / derezzed: the hover text of NPC Netrunners follows
     for (const hook of ["updateItem", "createItem", "deleteItem"])
         Hooks.on(hook, (item) => { if (String(item?.type) === "program")
