@@ -3,6 +3,10 @@
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
 
+**▶ [Watch the 1-minute clip on YouTube](https://youtu.be/SIa0LFc3HfA)** – build a NET Architecture, jack in, crack a Password, fight a Hellhound, jack out.
+
+<a href="https://youtu.be/SIa0LFc3HfA"><img alt="Easy Net Arch – 1-minute clip on YouTube" src="docs/clip.jpg" width="800"></a>
+
 ## 🖥️ The whole Netrun in one picture-in-picture window – side by side with combat
 **This is the heart of the module.** When a Netrunner jacks in, the NET Architecture opens in its **own floating window on top of the battlemap**. Nobody has to switch scenes:
 - **Everyone stays on the battlemap.** The Netrunner runs the NET in the window while the rest of the crew keeps fighting, sneaking or talking right beside it.
