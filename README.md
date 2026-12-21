@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.6.2
+# Easy Net Arch (Cyberpunk RED) v2.6.3
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -67,6 +67,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Cancel** a card in the same round and its NET Action (and Sword / Banhammer use) is given back
 - **Netrunner vs Netrunner:** Zap, Vrizzbolt, Hellbolt, Nervescrub, Poison Flatline, Superglue, DeckKRASH and attacks on the target's rezzed programs – Flak, Shield and Armor count automatically, every effect is applied by the GM on the chat card and can be undone in the Jack Out summary
 - **Jack Out** in the NET window with an **Unsafe** checkbox – an **Unsafe Jack Out** (checkbox, menu or DeckKRASH, also while Superglued): a card lists every rezzed Black ICE the Netrunner met – the GM rolls and applies each effect, with Undo there and in the Jack Out summary
+- **Forgotten Netrun?** (GM) Right-click the Netrunner's token on the battlemap → the plug icon names every architecture it is still jacked in to and offers **Jack Out**; on an Access Point it does the same for everyone who came in there
 - **Unplug all Netrunners** (GM): every Netrunner jacks out with its Jack Out summary, other player tokens are removed – only Black ICE and Demons stay
 - **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo); when an attack hits a random program, the GM can pick another one from a dropdown first
 - **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, ↺ to reset to 0, back to 0 every new round
@@ -104,7 +105,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.6.2.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.6.3.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

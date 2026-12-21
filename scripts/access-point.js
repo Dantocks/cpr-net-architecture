@@ -2447,8 +2447,38 @@ const floorOfDoc = (scene, doc) => {
     const grid = gridOf(scene);
     return floorAtPoint(floorList(scene), { x: posX(doc) + (doc.width || 1) * grid / 2, y: posY(doc) + (doc.height || 1) * grid / 2 });
 };
+/** GM: the running Netruns of this token, in every architecture – its own (a Netrunner's body) or those that came in through it (an Access Point) */
+function runsOf(doc) {
+    return Array.from(game.scenes ?? []).flatMap(scene => Array.from(scene.tokens ?? [])).filter(t => flagOf(t, RUN_FLAG) && t !== doc
+        && (flagOf(t, `${RUN_FLAG}.source`) === doc.uuid || flagOf(t, `${RUN_FLAG}.accessPoint`) === doc.uuid
+            || doc.actorLink && t.actorLink && t.actorId === doc.actorId));
+}
+/** GM: a normal Jack Out for each of them (summary with Undo, no Black ICE effects) */
+async function jackOutRuns(runs) {
+    let out = 0;
+    for (const t of runs) {
+        const scene = t.parent, name = t.name;
+        try {
+            if (!scene?.tokens?.get(t.id))
+                continue; // already gone
+            await sendRequest("jack-out", flagOf(t, `${RUN_FLAG}.accessPoint`) ?? "", { token: t.id });
+            if (scene.tokens.get(t.id)) { // its Access Point is gone or leads somewhere else by now
+                await postJackOutSummary(t).catch(error => console.error(MODULE, "Jack Out summary", error));
+                await t.delete();
+            }
+            out++;
+        }
+        catch (error) {
+            console.error(MODULE, "Jack Out", error);
+            ui.notifications.error(`${name}: ${error.message ?? error}`);
+        }
+    }
+    if (out)
+        ui.notifications.info(`${out === 1 ? runs[0].name : `${out} Netrunners`} jacked out of the NET.`);
+}
 async function configure(token) {
     const current = accessPointData(token.document);
+    const runs = runsOf(token.document);
     const net = netScenes();
     const scenes = net.length ? net : Array.from(game.scenes ?? []).sort((a, b) => String(a.name).localeCompare(String(b.name)));
     if (!scenes.length)
@@ -2458,7 +2488,11 @@ async function configure(token) {
     const content = `<form class="cprnet-ap-config"><p>Link <strong>${esc(token.name)}</strong> to a NET architecture.</p>
     ${net.length ? "" : `<p class="notes" style="color:#c66">No scene folder named "NET" found – showing all scenes.</p>`}
     <div class="form-group"><label>NET architecture</label><select name="scene">${sceneOptions}</select></div>
-    <p class="notes" data-floor-note></p></form>`;
+    <p class="notes" data-floor-note></p>
+    ${runs.map(t => {
+        const since = Number(flagOf(t, `${RUN_FLAG}.since`));
+        return `<p class="cprnet-ap-run"><i class="fas fa-network-wired"></i> <strong>${esc(t.name)}</strong> is jacked in: ${esc(t.parent.name)}${since ? ` (since ${esc(new Date(since).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))})` : ""}</p>`;
+    }).join("")}</form>`;
     const fill = (html) => {
         const floors = floorList(game.scenes?.get(html.querySelector("[name=scene]").value));
         html.querySelector("[data-floor-note]").textContent = floors.length
@@ -2484,9 +2518,11 @@ async function configure(token) {
                 await token.document.update({ [`flags.${MODULE}.-=${AP_FLAG}`]: null });
                 ui.notifications.info(`${token.name} is no longer an Access Point.`);
             } };
+    if (runs.length)
+        buttons.jackout = { icon: '<i class="fas fa-plug-circle-xmark"></i>', label: runs.length > 1 ? `Jack Out all (${runs.length})` : "Jack Out", callback: () => void jackOutRuns(runs) };
     buttons.cancel = { icon: '<i class="fas fa-times"></i>', label: "Cancel" };
     new Dialog({
-        title: "Access Point", content, buttons, default: "save",
+        title: runs.length ? "Access Point / Jack Out" : "Access Point", content, buttons, default: "save",
         render: (html) => { const form = html[0]; fill(form); form.querySelector("[name=scene]").addEventListener("change", () => fill(form)); },
     }).render(true);
 }
@@ -2560,8 +2596,11 @@ function decorateHUD(hud, html) {
         // GM: always · a player: while his Netrunner runs in this architecture (opens the running window again)
         if (ap && (game.user?.isGM || ownRunnerIn(token.document)))
             column.append(icon("view", "fa-eye", "Open NET view"));
-        if (game.user?.isGM && !isIce(token))
-            column.append(icon("configure", "fa-plug", ap ? "Access Point settings" : "Make Access Point"));
+        if (game.user?.isGM && !isIce(token)) {
+            const runs = runsOf(token.document);
+            column.append(icon("configure", "fa-plug", (ap ? "Access Point settings" : "Make Access Point")
+                + (runs.length ? ` / Jack Out (${[...new Set(runs.map(t => t.parent.name))].join(", ")})` : "")));
+        }
     };
     place();
 }

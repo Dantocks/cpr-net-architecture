@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.6.3: the plug icon in a token's right-click menu (Access Point) also jacks out: a Netrunner who is still jacked in somewhere, or
+ *   everyone who came in through this Access Point. The hover text and the dialog name the architecture.
  * v2.6.2: attacks on a random program (Asp, Raven, Poison Flatline) have a GM dropdown on the card, too: the random pick is
  *   preselected, another program can be chosen before "Derez". Once applied, the card says "chosen by the GM".
  * v2.6.1: "Reset Net Arch" also removes "Defeated" from every Black ICE and Demon.

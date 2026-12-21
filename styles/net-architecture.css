@@ -368,6 +368,7 @@
 .cprnet-netview .cprnet-netview-menu-cell { display: flex; flex-direction: column; justify-content: center; min-width: 0; font-size: 12px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cprnet-netview .cprnet-netview-menu-row.is-head .cprnet-netview-menu-cell { align-items: center; text-align: center; font-weight: bold; }
 .cprnet-netview .cprnet-netview-menu-cell small { font-size: 10px; font-weight: normal; opacity: .8; white-space: normal; padding: 0; }
+.cprnet-ap-config .cprnet-ap-run { margin: 6px 0 0; padding: 4px 8px; border-left: 3px solid #f2c14e; background: #f2c14e1a; }
 .cprnet-net-card select.cprnet-net-select { width: 100%; margin: 0 0 4px; }
 .cprnet-net-card .cprnet-net-summary-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, .08); }
 .cprnet-net-card .cprnet-net-summary-row > button { flex: 0 0 auto; width: auto; }
