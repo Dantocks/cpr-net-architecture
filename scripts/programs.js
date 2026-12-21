@@ -108,8 +108,8 @@ function runningToken(actor, uuid) {
 }
 export function registerPrograms() {
     game.settings.register(MODULE, "netProgramLocks", {
-        name: "NET: programs once per Netrun / destroyed until the next Jack In",
-        hint: "Armor, Flak and Shield: each copy can only be used once per Netrun (CP:R p. 202) – once rezzed and derezzed again it is locked for the rest of the run. A program destroyed by the rules (Asp; Dragon, Sabertooth, Killer at REZ 0; Poison Flatline) is locked too. Players can't rez a locked program, the GM is asked. A new Jack In starts without locks.",
+        name: "Lock used and destroyed programs",
+        hint: "Armor, Flak and Shield work once per Netrun (Core p. 202), a destroyed program is gone until the next Jack In. Players can't rez a locked program, the GM is asked.",
         scope: "world", config: true, type: Boolean, default: true,
     });
     // v1.10.0: a locked program rezzed on the sheet – players: blocked; GM: asked (then rezzed by the module)

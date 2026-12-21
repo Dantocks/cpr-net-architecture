@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.6.4: the plug icon and its dialog are always called "Access Point settings".
+ *   Game Settings: the options are in categories that open and close, with shorter names and hints.
  * v2.6.3: the plug icon in a token's right-click menu (Access Point) also jacks out: a Netrunner who is still jacked in somewhere, or
  *   everyone who came in through this Access Point. The hover text and the dialog name the architecture.
  * v2.6.2: attacks on a random program (Asp, Raven, Poison Flatline) have a GM dropdown on the card, too: the random pick is
@@ -156,6 +158,7 @@ import { registerLook } from "./look.js";
 import { registerSceneTools } from "./scene-tools.js";
 import { registerArchitect } from "./architect.js";
 import { registerAgentHack, opensHackMenu } from "./agent-hack.js";
+import { registerSettingsLayout } from "./settings-layout.js";
 
 const OLD = "pneuma-combattools";
 /** only the GM edit of the Combat Tools up to gmedit.107 contains the NET architecture – the original Combat Tools and gmedit.108+ do not,
@@ -178,6 +181,7 @@ Hooks.once("init", () => {
     registerSceneTools();
     registerArchitect();
     registerAgentHack();
+    registerSettingsLayout();
     // a player's HUD on an Access Point they do not own shows only the NET buttons (the native ones would fail)
     Hooks.on("renderTokenHUD", (hud, html) => {
         const token = hud.object;

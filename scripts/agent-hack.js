@@ -279,7 +279,7 @@ export const opensHackMenu = (token) => !game.modules?.get("pneuma-combattools")
 
 export function registerAgentHack() {
     game.settings.register(MODULE, "agentHack", {
-        name: "Hack Agent (Breacher)",
+        name: "Hack Agent",
         hint: "Right-click another token → \"Hack Agent\", for everyone with a Breacher on the sheet (Electronics/Security Tech, 20 m). The GM sets the Agent's quality on the chat card.",
         scope: "world", config: true, type: Boolean, default: true,
     });

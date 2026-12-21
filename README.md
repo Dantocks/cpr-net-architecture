@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.6.3
+# Easy Net Arch (Cyberpunk RED) v2.6.4
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -67,19 +67,19 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Cancel** a card in the same round and its NET Action (and Sword / Banhammer use) is given back
 - **Netrunner vs Netrunner:** Zap, Vrizzbolt, Hellbolt, Nervescrub, Poison Flatline, Superglue, DeckKRASH and attacks on the target's rezzed programs – Flak, Shield and Armor count automatically, every effect is applied by the GM on the chat card and can be undone in the Jack Out summary
 - **Jack Out** in the NET window with an **Unsafe** checkbox – an **Unsafe Jack Out** (checkbox, menu or DeckKRASH, also while Superglued): a card lists every rezzed Black ICE the Netrunner met – the GM rolls and applies each effect, with Undo there and in the Jack Out summary
-- **Forgotten Netrun?** (GM) Right-click the Netrunner's token on the battlemap → the plug icon names every architecture it is still jacked in to and offers **Jack Out**; on an Access Point it does the same for everyone who came in there
+- **Forgotten Netrun?** (GM) Right-click the Netrunner's token on the battlemap → plug icon **Access Point settings**: the dialog names every architecture it is still jacked in to and offers **Jack Out**; on an Access Point it does the same for everyone who came in there
 - **Unplug all Netrunners** (GM): every Netrunner jacks out with its Jack Out summary, other player tokens are removed – only Black ICE and Demons stay
 - **Black ICE & Demons** fight back – the GM applies damage, effects and status with one click on the chat card (with Undo); when an attack hits a random program, the GM can pick another one from a dropdown first
 - **NET Actions counter** in the Netrunner's window – counts Jack In (quiet: 2) and every NET Action the Netrunner uses, blocks further ones when used up during combat (GM can override), ▲ / ▼ to correct, ↺ to reset to 0, back to 0 every new round
   - **Demons** have the counter too (maximum: NET Actions on their sheet) – their attack and their search count 1 each, what they do with Control Nodes is added by hand
-- **NET Actions counter GM only** (option, on by default): only the GM changes the counter by hand – players see ▲ / ▼ / ↺ greyed out; automatic counting is not affected
+- **Only the GM changes the counter** (option, on by default): only the GM changes the counter by hand – players see ▲ / ▼ / ↺ greyed out; automatic counting is not affected
 - **Going Quiet** and optional automatic **Lying in Wait**
 - **Going Quiet, hidden GM rolls** (option): names & rolls hidden (default), also the number of Watchers hidden, or all open – players see their own roll and whether they stay undetected
 - **Going Quiet, private stealth cards** (option, on by default): Quiet Jack In, Evade Detection and Watcher searches – card and dice – only for the GM and the stealthed Netrunner's owners
 - **Stealthed Netrunners** are invisible to other players in the NET window and keep to the edge of a floor – a visible Netrunner's position never gives them away
 - **NPC Netrunners** in the architecture: the GM moves them like Netrunners, searches with them (Interface from their NET role + Pathfinder) and fights runner vs runner in both directions – they stay Watchers
 - **Armor** (Defender) lowers all brain damage by 4 – also from Black ICE and the Unsafe Jack Out card
-- **Programs once per Netrun** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In or "Reset Net Arch" – players can't rez them, the GM is asked
+- **Lock used and destroyed programs** (option): Armor, Flak and Shield can only be used once per run, programs destroyed by the rules (Asp, Dragon, Sabertooth, Killer, Poison Flatline) stay locked until the next Jack In or "Reset Net Arch" – players can't rez them, the GM is asked
 - **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the program's icon to open it – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
   - each program shows its own icon (a small padlock when locked); rezzed and derezzed programs are listed in two groups, a click moves the program into the other one
   - short info line: REZ as current/max (e.g. `REZ 4/7` when damaged) and `used` / `destroyed` for locked programs – DEF and details in the hover text
@@ -87,7 +87,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Open NET view** on the Access Point (eye icon) – Jack In again simply reopens the running window
 - **Black ICE in the Initiative Queue** (option, on by default): Black ICE and Demons go to the top, but act from the next round on – the Netrunner finishes the current Turn first, whether the encounter is just starting or already running
 - **Defeated** tokens (Combat Tracker or Combat HUD) carry the skull in the NET window, too; "Reset Net Arch" removes it from Black ICE and Demons
-- **Active token colours** (options, set by the GM for everyone): one colour for the thick frame around the active token in the NET window and one for the thin, pulsing frame
+- **Active token colours** (options **Thick frame** and **Pulsing frame**, set by the GM for everyone): one colour for the thick frame around the active token in the NET window and one for the thin, pulsing frame
 - Player moves in the NET go through the GM's client – Combat Tools' movement mode never blocks them
 - **Hack Agent** (option, on by default): everyone with a **Breacher** on the sheet can hack another character's Agent – select your token, right-click the target → phone icon (rules: Tales of the RED: Hope Reborn p. 178–179)
   - Electronics/Security Tech with the system's own roll dialog, range 20 m, + Interface with a **Crunch Whistle** in the equipped Cyberdeck, +2 for security information
@@ -105,7 +105,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.6.3.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.6.4.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

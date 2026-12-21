@@ -2335,7 +2335,7 @@ async function jackIn(ap) {
     if (stealth)
         await quietJackIn(ap.document, tokenId);
 }
-// ---------- range to the Access Point (option "NET: Range to the Access Point") ----------
+// ---------- range to the Access Point (option "Range to the Access Point") ----------
 /** the range in metres, or null when the option is off */
 function apRange() {
     try {
@@ -2522,7 +2522,7 @@ async function configure(token) {
         buttons.jackout = { icon: '<i class="fas fa-plug-circle-xmark"></i>', label: runs.length > 1 ? `Jack Out all (${runs.length})` : "Jack Out", callback: () => void jackOutRuns(runs) };
     buttons.cancel = { icon: '<i class="fas fa-times"></i>', label: "Cancel" };
     new Dialog({
-        title: runs.length ? "Access Point / Jack Out" : "Access Point", content, buttons, default: "save",
+        title: "Access Point settings", content, buttons, default: "save",
         render: (html) => { const form = html[0]; fill(form); form.querySelector("[name=scene]").addEventListener("change", () => fill(form)); },
     }).render(true);
 }
@@ -2596,11 +2596,8 @@ function decorateHUD(hud, html) {
         // GM: always · a player: while his Netrunner runs in this architecture (opens the running window again)
         if (ap && (game.user?.isGM || ownRunnerIn(token.document)))
             column.append(icon("view", "fa-eye", "Open NET view"));
-        if (game.user?.isGM && !isIce(token)) {
-            const runs = runsOf(token.document);
-            column.append(icon("configure", "fa-plug", (ap ? "Access Point settings" : "Make Access Point")
-                + (runs.length ? ` / Jack Out (${[...new Set(runs.map(t => t.parent.name))].join(", ")})` : "")));
-        }
+        if (game.user?.isGM && !isIce(token))
+            column.append(icon("configure", "fa-plug", "Access Point settings"));
     };
     place();
 }
@@ -2647,51 +2644,51 @@ export function registerAccessPoints() {
     });
     // Going Quiet: setting, stealth state from the cards, Evade Detection when a stealthed Netrunner reaches a floor
     game.settings.register(MODULE, "netGoingQuiet", {
-        name: "NET: Going Quiet (stealth Netrunning)",
-        hint: "Play NET architectures with the stealth rules of the Going Quiet DLC: Jack In normally or quietly (Stealth, 2 NET Actions), Evade Detection instead of Speed checks, Watchers can search, a Control Node breaks stealth.",
+        name: "Going Quiet rules",
+        hint: "Stealth rules of the Going Quiet DLC: Jack In normally or quietly (2 NET Actions), Evade Detection instead of Speed checks, Watchers can search, a Control Node breaks stealth.",
         scope: "world", config: true, type: Boolean, default: false, onChange: () => redrawScene(),
     });
     // v2.1.2: the GM picks (for everyone) the colour of the frame around the active token (and of the "Active" chip)
     game.settings.register(MODULE, "netActiveColor", {
-        name: "NET: active token colour – thick frame",
-        hint: "Colour of the thick frame (and its glow) around the active token in the NET window and of the \"Active\" box below it – for everyone.",
+        name: "Thick frame",
+        hint: "Colour of the thick frame and its glow around the active token in the NET window, and of the \"Active\" box – for everyone.",
         scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: false, initial: ACTIVE_COLOR }), default: ACTIVE_COLOR,
         onChange: () => { for (const view of views.values())
             applyActiveColor(view.element); },
     });
     game.settings.register(MODULE, "netPulseColor", {
-        name: "NET: active token colour – pulsing frame",
-        hint: "Colour of the thin, pulsing frame around it – for everyone. Empty: the same colour as the thick frame.",
+        name: "Pulsing frame",
+        hint: "Colour of the thin, pulsing frame around it – for everyone. Empty: same colour as the thick frame.",
         scope: "world", config: true, type: new foundry.data.fields.ColorField({ nullable: true, initial: null }), default: null,
         onChange: () => { for (const view of views.values())
             applyActiveColor(view.element); },
     });
     game.settings.register(MODULE, "netCountOnlyInCombat", {
-        name: "NET: count only in combat",
-        hint: "NET Actions and Sword / Banhammer uses are only counted while the Netrunner (its NET token or its body) is in a started combat. Off: they are always counted and go back to 0 every new round. Blocking when used up happens only in combat either way.",
+        name: "Count only in combat",
+        hint: "NET Actions and Sword / Banhammer uses are only counted while the Netrunner is in a started combat. Off: always counted, back to 0 every new round. They are only blocked in combat either way.",
         scope: "world", config: true, type: Boolean, default: true,
     });
     game.settings.register(MODULE, "netActionsGmOnly", {
-        name: "NET: NET Actions counter GM only",
-        hint: "Only the GM can change the NET Actions counter in the NET window (one less, one more, reset to 0) – the players see the buttons greyed out. Counting by the NET actions themselves is not affected.",
+        name: "Only the GM changes the counter",
+        hint: "The players see the counter's buttons in the NET window greyed out. NET actions are still counted for them.",
         scope: "world", config: true, type: Boolean, default: true, onChange: () => { for (const view of views.values())
             view.renderFooter(); },
     });
     game.settings.register(MODULE, "netApRange", {
-        name: "NET: Range to the Access Point",
-        hint: "How far the Netrunner's body may be from the Access Point. Farther away: no Jack In (the GM may confirm anyway), and when the body leaves the range during a run, the GM gets an \"Out of range\" card with \"Unsafe Jack Out\". Off: the distance plays no role at all.",
+        name: "Range to the Access Point",
+        hint: "Farther away: no Jack In (the GM may allow it), and leaving the range during a run gives the GM an \"Out of range\" card with \"Unsafe Jack Out\".",
         scope: "world", config: true, type: String, default: "6", choices: { off: "Off – range plays no role", "6": "6 m", "8": "8 m" },
     });
     game.settings.register(MODULE, "netStealthCardsPrivate", {
-        name: "NET: Going Quiet – stealth cards only for the Netrunner's owners",
-        hint: "Quiet Jack In, Evade Detection and a Watcher's search for a stealthed Netrunner: the chat card (and its dice) is shown only to the GM and the owners of that Netrunner – for every other player it is an enemy Netrunner sneaking around.",
+        name: "Private stealth cards",
+        hint: "Only the GM and the owners of the Netrunner see the cards and dice of a quiet Jack In, Evade Detection and Watcher searches.",
         scope: "world", config: true, type: Boolean, default: true, onChange: redrawCards,
     });
     // v1.8.x on/off – replaced by the choice below (taken over once)
     game.settings.register(MODULE, "netQuietHidden", { scope: "world", config: false, type: Boolean, default: true });
     game.settings.register(MODULE, "netQuietHiddenMode", {
-        name: "NET: Going Quiet – GM rolls hidden",
-        hint: "Quiet Jack In, Evade Detection and Watcher searches. \"Names & rolls hidden\": the players do not see which Watchers check them, nor the GM's rolls (no numbers, no 3D dice) – only their own roll and whether they stay undetected. \"Names, rolls & number hidden\": they do not learn how many Watchers there are either (no Watcher at all: the GM confirms on the card). \"Off\": everything open.",
+        name: "Hide the GM's stealth rolls",
+        hint: "What the players don't see: which Watchers check them and what the GM rolls – or also how many Watchers there are (none at all: the GM confirms on the card).",
         scope: "world", config: true, type: String, default: "names",
         choices: { names: "Names & rolls hidden", number: "Names, rolls & number hidden", off: "Off – everything open" },
         onChange: redrawCards,
@@ -2737,19 +2734,19 @@ export function registerAccessPoints() {
         }
     });
     game.settings.register(MODULE, "netAutoLyingInWait", {
-        name: "NET: Black ICE lies in wait automatically",
-        hint: "When a Netrunner (not stealthed) enters the floor of Black ICE it has not met yet, a chat card is posted: the GM rolls the Black ICE's SPD, then the Netrunner makes the Speed check.",
+        name: "Black ICE lies in wait automatically",
+        hint: "A Netrunner without stealth enters the floor of Black ICE it has not met yet: a chat card asks for the SPD roll and the Speed check.",
         scope: "world", config: true, type: Boolean, default: true,
     });
     game.settings.register(MODULE, "netPathfinderReveal", {
-        name: "NET: Pathfinder reveals floors",
-        hint: "Core rules (p. 199-200): a Pathfinder roll reveals as many floors behind the Netrunner as its total, up to and including the first uncracked Password with a higher DV. The players don't see the DVs until a Netrunner enters the floor. Black ICE, Demons and arrows are revealed with their floor. Off: the GM reveals floors by hand.",
+        name: "Pathfinder reveals floors",
+        hint: "As many floors as the roll's total, up to the first uncracked Password with a higher DV (Core p. 199-200). The players see a DV once a Netrunner enters the floor. Off: the GM reveals floors by hand.",
         scope: "world", config: true, type: Boolean, default: true,
     });
     Hooks.on("createChatMessage", (message) => { void drawMap(message).catch(error => console.error(MODULE, "Pathfinder", error)); });
     game.settings.register(MODULE, "netIceNextRound", {
-        name: "NET: Black ICE acts from the next round on",
-        hint: "Black ICE and Demons enter the Initiative Queue at the top (Core p. 205, 212), while the Netrunner finishes the current Turn. An encounter with a jacked-in Netrunner therefore starts with the first one who is neither Black ICE nor Demon. Black ICE and Demons added to a running encounter get the top Initiative automatically. Either way they act from the next round on.",
+        name: "Black ICE acts from the next round on",
+        hint: "Black ICE and Demons get the top Initiative (Core p. 205, 212), but the current Turn is finished first: an encounter with a jacked-in Netrunner starts with the first one who is neither.",
         scope: "world", config: true, type: Boolean, default: true,
     });
     registerIceInitiative();
