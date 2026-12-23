@@ -1271,7 +1271,15 @@ const SPECIAL_STATS = { liche: ["int", "ref", "dex"], scorpion: ["move"] };
 export function onFireMildId() {
     const all = (CONFIG.statusEffects ?? []);
     return all.find(e => /on\s*fire\s*\(?\s*mild/i.test(String(e.name ?? e.label ?? "")))?.id
-        ?? all.find(e => e.id === "r4mbggwd1jmrvhjt")?.id;
+        ?? all.find(e => e.id === ON_FIRE.id)?.id;
+}
+/** v2.6.6: the id Combat Tools uses – without it the module brings the status along, with it the fire goes on burning there */
+const ON_FIRE = { id: "r4mbggwd1jmrvhjt", name: "On Fire (Mild)", img: "systems/cyberpunk-red-core/icons/compendium/status/on_fire_mild.svg" };
+export function ensureOnFire() {
+    const id = onFireMildId();
+    if (!id)
+        CONFIG.statusEffects.push({ ...ON_FIRE });
+    return id ?? ON_FIRE.id;
 }
 /** the "applied" lines under the damage */
 export function appliedHTML(a, zap) {
@@ -1347,14 +1355,12 @@ export function applyButtons(slot, o) {
     if (o.special === "hellhound") {
         if (!o.burn)
             slot.append(button(`Set ${o.runner.name} On Fire (Mild)`, "fa-fire", async () => {
-                const id = onFireMildId();
-                if (!id)
-                    throw Error("The status On Fire (Mild) is not available.");
+                const id = ensureOnFire();
                 await applyCombatStatus(actor, id);
                 await o.setBurn({ name: o.runner.name, statusId: id });
-            }, true, "Hellhound: the Netrunner is set On Fire (Mild)", { className: "cprnet-apply-damage" }));
+            }, true, "Hellhound: the Netrunner is set On Fire (Mild) – 2 damage to HP whenever they end their Turn, until a Meat Action puts it out", { className: "cprnet-apply-damage" }));
         else
-            // the 2 HP per turn come from the On Fire status itself (Combat Tools) – here only putting it out
+            // the 2 HP per turn: Combat Tools deducts them itself, without it burnTick asks the GM – here only putting it out
             slot.append(button("Put out fire", "fa-fire-extinguisher", async () => {
                 await actor.toggleStatusEffect(o.burn.statusId, { active: false });
                 await o.setBurn(null);
@@ -1824,6 +1830,7 @@ export function registerNetActions() {
     Hooks.on("updateCombat", (combat, changes) => { if ("turn" in changes || "round" in changes)
         void burnTick(combat).catch(error => console.error(MODULE, "Hellbolt", error)); });
     Hooks.once("ready", () => {
+        ensureOnFire();
         game.socket.on(CHANNEL, (packet) => {
             if (!packet?.netcard)
                 return;

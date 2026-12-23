@@ -7,7 +7,7 @@
 // Every effect is applied only by the GM, with a button on the card – and can be undone there or in the Jack Out
 // summary. Programs are never deleted or uninstalled, at most derezzed.
 import { canSpendNetActions, spendNetActions, showSavedDice, rollOutcomeClass, attackHeading, applyCombatStatus, primaryGM } from "./support.js";
-import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, onFireMildId, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programHit, programSelect, relabel, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE, destroyLock } from "./net-actions.js";
+import { runnerRoll, statRoll, section, button, send, side, installedPrograms, progRez, progRezPath, numberAt, ensureOnFire, swordOf, banhammerOf, isStealthed, iceEffect, specialOf, progKindOf, applyButtons, programControls, programHit, programSelect, relabel, programSection, skunkControls, skunkSection, isSkunk, damageTarget, appliedHTML, burnHTML, summaryOf, destroyedByRules, DESTROYED_NOTE, destroyLock } from "./net-actions.js";
 const MODULE = "cpr-net-architecture";
 const CARD_FLAG = "netCard";
 const TICK_FLAG = "burnTick";
@@ -346,11 +346,10 @@ function controls(message, root, s) {
             undoButton("burn", "Put out fire");
         else
             apply(`Set ${s.target.name} on fire`, "fa-fire", async () => {
-                const id = onFireMildId();
-                if (id)
-                    await applyCombatStatus(t, id);
-                await t.setFlag(MODULE, BURN_FLAG, { name: t.name, statusId: id ?? null, message: message.id });
-                await set({ burn: { statusId: id ?? null } });
+                const id = ensureOnFire();
+                await applyCombatStatus(t, id);
+                await t.setFlag(MODULE, BURN_FLAG, { name: t.name, statusId: id, message: message.id });
+                await set({ burn: { statusId: id } });
             }, "Hellbolt: 2 damage to HP whenever the Netrunner ends a Turn, until a Meat Action puts it out (a card asks the GM at every Turn end)");
     }
     if (s.action === "nervescrub" && s.damage) {
@@ -485,9 +484,10 @@ export async function rvrUndo(message, field, actor) {
     await send(message, { set: { [field]: null } });
 }
 // ---------- Hellbolt: burning at every Turn end ----------
-/** primary GM, when a Turn ends: a burning Netrunner gets a small card – Apply 2 damage / put out */
+/** primary GM, when a Turn ends: a burning Netrunner gets a small card – Apply 2 damage / put out.
+ *  Not with Combat Tools: its status On Fire (Mild) deducts the 2 HP itself. */
 export async function burnTick(combat) {
-    if (primaryGM()?.id !== game.user?.id)
+    if (primaryGM()?.id !== game.user?.id || game.modules?.get("pneuma-combattools")?.active)
         return;
     const id = combat.previous?.combatantId;
     const combatant = id ? combat.combatants.get(id) : undefined;
@@ -495,18 +495,18 @@ export async function burnTick(combat) {
         return;
     // the combatant is the Netrunner's meat body or its NET token – an unlinked NET token has its own actor copy
     const sourceUuid = combatant.token?.uuid;
-    const candidates = [combatant.actor, ...(game.scenes ?? []).flatMap(sc => Array.from(sc.tokens ?? [])
+    const candidates = [combatant.actor, ...Array.from(game.scenes ?? []).flatMap(sc => Array.from(sc.tokens ?? [])
             .filter(t => sourceUuid && foundry.utils.getProperty(t, `flags.${MODULE}.netrun.source`) === sourceUuid).map(t => t.actor))];
-    const actor = candidates.find(a => a?.getFlag(MODULE, BURN_FLAG));
-    // with the On Fire status the 2 HP per turn come from the status itself (Combat Tools) – no reminder card then
-    if (!actor || actor.getFlag(MODULE, BURN_FLAG)?.statusId)
+    // Hellbolt, Hellhound or the status set by hand
+    const actor = candidates.find(a => a?.statuses?.has(ensureOnFire()));
+    if (!actor)
         return;
     await ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor }), whisper: ChatMessage.getWhisperRecipients("GM").map(u => u.id),
         content: tickHTML(actor.name, {}), flags: { [MODULE]: { [TICK_FLAG]: { actor: actor.uuid, name: actor.name } } } });
 }
 function tickHTML(name, t) {
     const state = t.out ? `<p class="cprnet-net-applied"><i class="fas fa-fire-extinguisher"></i> <strong>Put out</strong></p>` : t.applied ? `<p class="cprnet-net-applied"><i class="fas fa-fire"></i> ${esc(name)}: <strong>−2 HP</strong> <span>(${t.applied.before} → ${t.applied.after})</span></p>` : "";
-    return `<section class="rollcard cprnet-net-card"><div class="rollcard-top"><div class="cpr-block">${attackHeading("On fire")}<div class="cprnet-net-floor-type">Hellbolt</div></div></div><div class="cprnet-resolution-card">`
+    return `<section class="rollcard cprnet-net-card"><div class="rollcard-top"><div class="cpr-block">${attackHeading("On fire")}<div class="cprnet-net-floor-type">2 damage per Turn</div></div></div><div class="cprnet-resolution-card">`
         + section("netdamage", "End of Turn", `<p class="cprnet-pending-status">${esc(name)} ends the Turn burning: 2 damage to HP – unless a Meat Action put it out.</p>${state}<div class="cprnet-damage-application"><div class="cprnet-net-controls cprnet-damage-controls" data-burn-tick></div></div>`) + `</div></section>`;
 }
 export function decorateTick(message, root) {
@@ -536,9 +536,9 @@ export function decorateTick(message, root) {
         slot.append(button("Put out (Meat Action)", "fa-fire-extinguisher", async () => {
             const a = await actor();
             const burning = a?.getFlag(MODULE, BURN_FLAG);
-            if (burning?.statusId)
-                await a.toggleStatusEffect(burning.statusId, { active: false });
-            await a?.unsetFlag(MODULE, BURN_FLAG);
+            await a?.toggleStatusEffect(ensureOnFire(), { active: false });
+            if (burning)
+                await a.unsetFlag(MODULE, BURN_FLAG);
             // the Hellbolt card shows it as put out too
             const card = burning?.message ? game.messages?.get(burning.message) : undefined;
             if (card)
