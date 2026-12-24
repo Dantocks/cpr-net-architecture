@@ -7,6 +7,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Dialog, elementOf, freeMove, primaryGM, ACTIONS_FLAG, PENALTY_FLAG, netActionsLimit, netActionsOf, netActionsPenaltyOf, spendNetActions } from "./support.js";
 import { runnerAttackItems, glueOf, setForceOut, postUnsafeCard, linkUnsafeSummary, iceMetOnCards } from "./runner-combat.js";
+import { apRange, areaFields, removeArea } from "./range-area.js";
 import { programItems, rezzedText } from "./programs.js";
 import { attackerLeft, ATTACK_USES_FLAG, derezAll, actionsForKinds, configureFloor, FLOOR_KINDS, floorInfo, ICE_ACTIONS, RUNNER_ACTIONS, runNetAction, startIceAction, hasPassed, passageOpen, togglePassage, clearPassages, restoreRez, postJackOutSummary, goingQuiet, stealthOf, isStealthed, postStealthCard, stealthResult, openPathfinder, recordMap } from "./net-actions.js";
 const MODULE = "cpr-net-architecture";
@@ -2308,8 +2309,8 @@ async function jackIn(ap) {
         openView(ap.document, running.id);
         return void ui.notifications.info(`${runner.name} is already jacked in – the NET window is open again.`);
     }
-    // range to the Access Point (option: 6 m / 8 m / off)
-    const range = apRange(), distance = range ? bodyDistance(runner.document, ap.document) : undefined;
+    // range to the Access Point (its own; 0: off)
+    const range = apRange(ap.document), distance = range ? bodyDistance(runner.document, ap.document) : undefined;
     if (range && distance !== undefined && distance > range) {
         const text = `${runner.name} is ${Math.round(distance * 10) / 10} m from the Access Point – out of range (${range} m).`;
         if (!game.user?.isGM)
@@ -2335,19 +2336,7 @@ async function jackIn(ap) {
     if (stealth)
         await quietJackIn(ap.document, tokenId);
 }
-// ---------- range to the Access Point (option "Range to the Access Point") ----------
-/** the range in metres, or null when the option is off */
-function apRange() {
-    try {
-        const value = String(game.settings.get(MODULE, "netApRange") ?? "6");
-        if (value === "custom")
-            return Number(game.settings.get(MODULE, "netApRangeCustom")) || null;
-        return value === "off" ? null : Number(value) || null;
-    }
-    catch {
-        return null;
-    }
-}
+// ---------- range to the Access Point (its own, see range-area.js) ----------
 /** distance (scene units, metres in CPR) between two tokens of the same scene, centre to centre */
 export function bodyDistance(a, b) {
     const scene = a?.parent;
@@ -2368,15 +2357,14 @@ export function bodyDistance(a, b) {
 /** primary GM: the body of a jacked-in Netrunner moved – leaving the range posts the "Out of range" card once
  *  (again only after it was back in range) */
 async function checkRange(body) {
-    const range = apRange();
-    if (!range || !game.user?.isGM || primaryGM()?.id !== game.user?.id)
+    if (!game.user?.isGM || primaryGM()?.id !== game.user?.id)
         return;
     for (const scene of game.scenes ?? [])
         for (const t of scene.tokens ?? []) {
             if (flagOf(t, `${RUN_FLAG}.source`) !== body.uuid)
                 continue;
             const ap = fromUuidSync(flagOf(t, `${RUN_FLAG}.accessPoint`) ?? "");
-            const distance = ap ? bodyDistance(body, ap) : undefined;
+            const range = ap ? apRange(ap) : 0, distance = range ? bodyDistance(body, ap) : undefined;
             if (distance === undefined)
                 continue;
             const out = distance > range, was = !!flagOf(t, `${RUN_FLAG}.outOfRange`);
@@ -2487,10 +2475,12 @@ async function configure(token) {
         return void ui.notifications.warn("There are no scenes.");
     const selected = scenes.some(s => s.id === current?.scene) ? current.scene : scenes[0].id;
     const sceneOptions = scenes.map(s => `<option value="${s.id}" ${s.id === selected ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+    const area = areaFields(token.document, !!current);
     const content = `<form class="cprnet-ap-config"><p>Link <strong>${esc(token.name)}</strong> to a NET architecture.</p>
     ${net.length ? "" : `<p class="notes" style="color:#c66">No scene folder named "NET" found – showing all scenes.</p>`}
     <div class="form-group"><label>NET architecture</label><select name="scene">${sceneOptions}</select></div>
     <p class="notes" data-floor-note></p>
+    ${area.html}
     ${runs.map(t => {
         const since = Number(flagOf(t, `${RUN_FLAG}.since`));
         return `<p class="cprnet-ap-run"><i class="fas fa-network-wired"></i> <strong>${esc(t.name)}</strong> is jacked in: ${esc(t.parent.name)}${since ? ` (since ${esc(new Date(since).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))})` : ""}</p>`;
@@ -2503,8 +2493,9 @@ async function configure(token) {
     const buttons = {
         save: { icon: '<i class="fas fa-check"></i>', label: current ? "Save" : "Make Access Point", callback: async (html) => {
                 const form = html[0];
-                const scene = form.querySelector("[name=scene]").value;
-                await token.document.update({ [`flags.${MODULE}.${AP_FLAG}`]: { scene, enabled: !!current?.enabled } });
+                const scene = form.querySelector("[name=scene]").value, values = area.read(form);
+                await token.document.update({ [`flags.${MODULE}.${AP_FLAG}`]: { scene, enabled: !!current?.enabled, ...values } });
+                await area.save(values);
                 // new architecture: remember the start positions; everything beyond the first floor starts hidden
                 if (current?.scene !== scene) {
                     await snapshotStart(game.scenes?.get(scene), true);
@@ -2517,6 +2508,7 @@ async function configure(token) {
     };
     if (current)
         buttons.remove = { icon: '<i class="fas fa-trash"></i>', label: "Remove Access Point", callback: async () => {
+                await removeArea(token.document);
                 await token.document.update({ [`flags.${MODULE}.-=${AP_FLAG}`]: null });
                 ui.notifications.info(`${token.name} is no longer an Access Point.`);
             } };
@@ -2525,7 +2517,7 @@ async function configure(token) {
     buttons.cancel = { icon: '<i class="fas fa-times"></i>', label: "Cancel" };
     new Dialog({
         title: "Access Point settings", content, buttons, default: "save",
-        render: (html) => { const form = html[0]; fill(form); form.querySelector("[name=scene]").addEventListener("change", () => fill(form)); },
+        render: (html) => { const form = html[0]; fill(form); form.querySelector("[name=scene]").addEventListener("change", () => fill(form)); area.activate(form); },
     }).render(true);
 }
 /** GM: release / lock an Access Point for the players */
@@ -2675,16 +2667,6 @@ export function registerAccessPoints() {
         hint: "The players see the counter's buttons in the NET window greyed out. NET actions are still counted for them.",
         scope: "world", config: true, type: Boolean, default: true, onChange: () => { for (const view of views.values())
             view.renderFooter(); },
-    });
-    game.settings.register(MODULE, "netApRange", {
-        name: "Range to the Access Point",
-        hint: "Farther away: no Jack In (the GM may allow it), and leaving the range during a run gives the GM an \"Out of range\" card with \"Unsafe Jack Out\".",
-        scope: "world", config: true, type: String, default: "6", choices: { off: "Off – range plays no role", "6": "6 m", "8": "8 m", custom: "Custom" },
-    });
-    game.settings.register(MODULE, "netApRangeCustom", {
-        name: "Custom range (m)",
-        hint: "Used when the range above is set to \"Custom\".",
-        scope: "world", config: true, type: new foundry.data.fields.NumberField({ required: true, nullable: false, min: 1, step: 1, initial: 10 }), default: 10,
     });
     game.settings.register(MODULE, "netStealthCardsPrivate", {
         name: "Private stealth cards",

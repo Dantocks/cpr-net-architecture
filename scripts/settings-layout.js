@@ -3,10 +3,11 @@
 // form, so saving and resetting work as before. Its search looks at every ".form-group": the category goes along in a
 // hidden [data-searchable], and categories with hits open while searching.
 import { MODULE } from "./support.js";
+import { sortRanges } from "./range-area.js";
 const OPEN = "settingsOpen";
 const GROUPS = [
-    { id: "access", title: "Access Points & Breacher", icon: "fa-plug", about: "Range, Scene Tools, Hack Agent",
-        keys: ["netApRange", "netApRangeCustom", "netSceneToolsAP", "agentHack"] },
+    { id: "access", title: "Access Points & Breacher", icon: "fa-plug", about: "Defaults, Scene Tools, Hack Agent",
+        keys: ["netApRange", "netApArea", "netApColor", "netApColorCustom", "netSceneToolsAP", "agentHack"] },
     { id: "actions", title: "NET Actions", icon: "fa-stopwatch", about: "When they count, who may change them",
         keys: ["netCountOnlyInCombat", "netActionsGmOnly"] },
     { id: "rules", title: "Black ICE, Programs & Pathfinder", icon: "fa-skull", about: "What the module does by itself",
@@ -21,7 +22,10 @@ const OTHER = { id: "other", title: "Other", icon: "fa-gear", about: "" };
 /** greyed out as long as they have no effect */
 const checked = (key) => (rows) => rows.get(key)?.querySelector('input[type="checkbox"]')?.checked ?? true;
 const chosen = (key, value) => (rows) => (rows.get(key)?.querySelector("select")?.value ?? value) === value;
-const NEEDS = { netApRangeCustom: chosen("netApRange", "custom"), netStealthCardsPrivate: checked("netGoingQuiet"), netQuietHiddenMode: checked("netGoingQuiet") };
+const not = (key, value) => (rows) => rows.get(key)?.querySelector("select")?.value !== value;
+const shown = (rows) => not("netApRange", "off")(rows) && not("netApArea", "off")(rows);
+const NEEDS = { netApArea: not("netApRange", "off"), netApColor: shown, netApColorCustom: (rows) => shown(rows) && chosen("netApColor", "custom")(rows),
+    netStealthCardsPrivate: checked("netGoingQuiet"), netQuietHiddenMode: checked("netGoingQuiet") };
 function rowsOf(section) {
     const rows = new Map(), prefix = `${MODULE}.`;
     for (const control of section.querySelectorAll(`[name^="${prefix}"], button[data-key^="${prefix}"]`)) {
@@ -38,6 +42,9 @@ function arrange(root) {
     const rows = rowsOf(section), left = new Set(rows.keys()), opened = new Set(game.settings.get(MODULE, OPEN));
     if (!rows.size)
         return;
+    const range = rows.get("netApRange")?.querySelector("select");
+    if (range)
+        sortRanges(range);
     const query = () => !!root.querySelector("input[type=search]")?.value.trim();
     const groups = [];
     const add = (group, keys) => {
