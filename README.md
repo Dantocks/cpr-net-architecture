@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.6.6
+# Easy Net Arch (Cyberpunk RED) v2.6.7
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -83,7 +83,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
 - **Programs** in the Netrunner's right-click menu: click the row to rez / derez (1 NET Action – counted in combat – also when a player does it on the sheet), click the program's icon to open it – every program starts derezzed at Jack In; hover an NPC Netrunner to see its rezzed programs
   - each program shows its own icon (a small padlock when locked); rezzed and derezzed programs are listed in two groups, a click moves the program into the other one
   - short info line: REZ as current/max (e.g. `REZ 4/7` when damaged) and `used` / `destroyed` for locked programs – DEF and details in the hover text
-- **Range to the Access Point** (option: 6 m, 8 m or off): no Jack In out of range; if the body leaves the range during a run, the GM gets an "Out of range" card with Unsafe Jack Out
+- **Range to the Access Point** (option: 6 m, 8 m, a custom value or off): no Jack In out of range; if the body leaves the range during a run, the GM gets an "Out of range" card with Unsafe Jack Out
 - **Open NET view** on the Access Point (eye icon) – Jack In again simply reopens the running window
 - **Black ICE in the Initiative Queue** (option, on by default): Black ICE and Demons go to the top, but act from the next round on – the Netrunner finishes the current Turn first, whether the encounter is just starting or already running
 - **Defeated** tokens (Combat Tracker or Combat HUD) carry the skull in the NET window, too; "Reset Net Arch" removes it from Black ICE and Demons
@@ -105,7 +105,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.6.6.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.6.7.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

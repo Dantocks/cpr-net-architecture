@@ -2340,6 +2340,8 @@ async function jackIn(ap) {
 function apRange() {
     try {
         const value = String(game.settings.get(MODULE, "netApRange") ?? "6");
+        if (value === "custom")
+            return Number(game.settings.get(MODULE, "netApRangeCustom")) || null;
         return value === "off" ? null : Number(value) || null;
     }
     catch {
@@ -2677,7 +2679,12 @@ export function registerAccessPoints() {
     game.settings.register(MODULE, "netApRange", {
         name: "Range to the Access Point",
         hint: "Farther away: no Jack In (the GM may allow it), and leaving the range during a run gives the GM an \"Out of range\" card with \"Unsafe Jack Out\".",
-        scope: "world", config: true, type: String, default: "6", choices: { off: "Off – range plays no role", "6": "6 m", "8": "8 m" },
+        scope: "world", config: true, type: String, default: "6", choices: { off: "Off – range plays no role", "6": "6 m", "8": "8 m", custom: "Custom" },
+    });
+    game.settings.register(MODULE, "netApRangeCustom", {
+        name: "Custom range (m)",
+        hint: "Used when the range above is set to \"Custom\".",
+        scope: "world", config: true, type: new foundry.data.fields.NumberField({ required: true, nullable: false, min: 1, step: 1, initial: 10 }), default: 10,
     });
     game.settings.register(MODULE, "netStealthCardsPrivate", {
         name: "Private stealth cards",

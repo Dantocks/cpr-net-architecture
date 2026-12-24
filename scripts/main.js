@@ -3,6 +3,7 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.6.7: "Range to the Access Point" also takes a custom value in metres.
  * v2.6.6: Hellhound and Hellbolt set the status On Fire (Mild) without Combat Tools, too; whoever burns then gets the card at the end
  *   of their Turn.
  * v2.6.5: Hellbolt: the card at the end of a burning Netrunner's Turn appears again (an error stopped it). With Combat Tools there is

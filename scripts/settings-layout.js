@@ -6,7 +6,7 @@ import { MODULE } from "./support.js";
 const OPEN = "settingsOpen";
 const GROUPS = [
     { id: "access", title: "Access Points & Breacher", icon: "fa-plug", about: "Range, Scene Tools, Hack Agent",
-        keys: ["netApRange", "netSceneToolsAP", "agentHack"] },
+        keys: ["netApRange", "netApRangeCustom", "netSceneToolsAP", "agentHack"] },
     { id: "actions", title: "NET Actions", icon: "fa-stopwatch", about: "When they count, who may change them",
         keys: ["netCountOnlyInCombat", "netActionsGmOnly"] },
     { id: "rules", title: "Black ICE, Programs & Pathfinder", icon: "fa-skull", about: "What the module does by itself",
@@ -18,8 +18,10 @@ const GROUPS = [
 ];
 /** a setting nobody has sorted in yet */
 const OTHER = { id: "other", title: "Other", icon: "fa-gear", about: "" };
-/** greyed out as long as they have no effect: key → the checkbox it needs */
-const NEEDS = { netStealthCardsPrivate: "netGoingQuiet", netQuietHiddenMode: "netGoingQuiet" };
+/** greyed out as long as they have no effect */
+const checked = (key) => (rows) => rows.get(key)?.querySelector('input[type="checkbox"]')?.checked ?? true;
+const chosen = (key, value) => (rows) => (rows.get(key)?.querySelector("select")?.value ?? value) === value;
+const NEEDS = { netApRangeCustom: chosen("netApRange", "custom"), netStealthCardsPrivate: checked("netGoingQuiet"), netQuietHiddenMode: checked("netGoingQuiet") };
 function rowsOf(section) {
     const rows = new Map(), prefix = `${MODULE}.`;
     for (const control of section.querySelectorAll(`[name^="${prefix}"], button[data-key^="${prefix}"]`)) {
@@ -74,11 +76,11 @@ function arrange(root) {
     add(OTHER, [...left]);
     anchor.replaceWith(...groups.map(group => group.box));
     const grey = () => {
-        for (const [key, needed] of Object.entries(NEEDS)) {
+        for (const [key, test] of Object.entries(NEEDS)) {
             const row = rows.get(key);
             if (!row)
                 continue;
-            row.inert = !(rows.get(needed)?.querySelector('input[type="checkbox"]')?.checked ?? true);
+            row.inert = !test(rows);
             row.classList.toggle("cprnet-setting-off", row.inert);
         }
     };
