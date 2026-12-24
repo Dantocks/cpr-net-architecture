@@ -3,6 +3,8 @@
  * Access Points, Jack In / Jack Out, the NET window with floors, branches, passages, Black ICE and Demons,
  * NET actions with chat cards, Going Quiet. Works without Pneuma's Combat Tools.
  * v1.0.1: right-click on an Access Point keeps your selected Netrunner (as in the Combat Tools).
+ * v2.8.0: NET Architect: a background for the scene (default, system's NET map or an own image / video). The default is an option in the
+ *   Game Settings.
  * v2.7.0: Access Point settings: every Access Point has its own range (4 - 12 m or off) and can show it on the map as a Foundry
  *   template that moves along (visible to players, GM only, off; colour or hex code). The options are the defaults for new Access Points.
  * v2.6.7: "Range to the Access Point" also takes a custom value in metres.

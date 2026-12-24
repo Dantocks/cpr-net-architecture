@@ -8,6 +8,8 @@ const OPEN = "settingsOpen";
 const GROUPS = [
     { id: "access", title: "Access Points & Breacher", icon: "fa-plug", about: "Defaults, Scene Tools, Hack Agent",
         keys: ["netApRange", "netApArea", "netApColor", "netApColorCustom", "netSceneToolsAP", "agentHack"] },
+    { id: "architect", title: "NET Architect", icon: "fa-network-wired", about: "Background of new scenes",
+        keys: ["netArchBackground"] },
     { id: "actions", title: "NET Actions", icon: "fa-stopwatch", about: "When they count, who may change them",
         keys: ["netCountOnlyInCombat", "netActionsGmOnly"] },
     { id: "rules", title: "Black ICE, Programs & Pathfinder", icon: "fa-skull", about: "What the module does by itself",

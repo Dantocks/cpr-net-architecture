@@ -1,4 +1,4 @@
-# Easy Net Arch (Cyberpunk RED) v2.7.0
+# Easy Net Arch (Cyberpunk RED) v2.8.0
 
 Run Cyberpunk RED NET Architectures in **Foundry VTT V13** – Access Points, Jack In / Jack Out, a live NET window and all NET actions with chat cards.
 Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same module, same ID (`cpr-net-architecture`).
@@ -29,6 +29,7 @@ Made with Claude.ai. Formerly called "NET Architecture (Cyberpunk RED)" – same
    <img alt="NET Architect window with the floor menu" src="docs/net-architect-window.png" width="800">
 
 4. The architect follows the building rules (Core p. 210 and 218): changes they don't allow are refused, and if something is still missing, the line at the bottom turns red and tells you what. Give it a name and choose the difficulty.
+   - **Background:** the default one, or **Custom…** for your own image or video. Set your default in the Game Settings (**NET Architect** → **Default background**); left empty, it is the system's NET map. The scene takes the shape of your picture, so nothing gets distorted.
 5. Click **Build scene**. The scene lands in the folder `Net` (created if missing) with floors, branches, DVs and the Black ICE / Demon tokens above their floors, hidden from players.
 6. On your battlemap, right-click any token → make it an **Access Point** for that scene. Your Netrunners jack in there.
 
@@ -106,7 +107,7 @@ https://github.com/Dantocks/cpr-net-architecture/releases/latest/download/module
 ```
 https://github.com/Dantocks/cpr-net-architecture/releases/download/v1.10.6/module.json
 ```
-**Manual (V13):** download `cpr-net-architecture_v2.7.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
+**Manual (V13):** download `cpr-net-architecture_v2.8.0.zip` from the latest release and unzip it into `Data/modules/cpr-net-architecture/`.
 
 Then:
 1. Restart Foundry if needed

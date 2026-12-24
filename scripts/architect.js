@@ -505,6 +505,17 @@ async function templateScene(animated) {
     return { grid: { size: G, type: 1, distance: 8, units: "bit", alpha: 0.2 }, padding: 0, backgroundColor: "#000000",
         background: { src: `systems/${game.system.id}/tiles/netarch/${animated ? "S0L-BlankNetMap-VTT.webm" : "S0L-BlankNetMap-4k.jpg"}` }, tokenVision: false };
 }
+/** v2.8.0: the background of the scene: the default one of the Game Settings, the system's NET map or an own image / video */
+const defaultBackground = () => String(game.settings.get(MODULE, "netArchBackground") ?? "").trim();
+const backgroundOf = (plan) => plan.background === "custom" ? String(plan.backgroundSrc ?? "").trim() : plan.background === "system" ? "" : defaultBackground();
+/** Foundry stretches a background to the scene: the scene grows to the shape of the picture, so nothing gets distorted */
+async function ownBackground(src, layout) {
+    const texture = await foundry.canvas.loadTexture(src);
+    if (!texture?.width || !texture?.height)
+        throw new Error(`the background "${src}" cannot be loaded – choose another one`);
+    const ratio = texture.width / texture.height;
+    return { width: Math.max(layout.width, Math.round(layout.height * ratio)), height: Math.max(layout.height, Math.round(layout.width / ratio)) };
+}
 export async function buildScene(plan, folderId) {
     if (!game.user?.isGM)
         return;
@@ -513,7 +524,10 @@ export async function buildScene(plan, folderId) {
     const [blocked] = blockersOf(plan);
     if (blocked)
         return void ui.notifications.warn(`NET Architect: ${blocked}`);
-    const layout = layoutOf(plan);
+    const layout = layoutOf(plan), background = backgroundOf(plan);
+    if (!background && plan.background === "custom")
+        return void ui.notifications.warn("NET Architect: choose an image or video for the background first.");
+    const size = background ? await ownBackground(background, layout) : { width: layout.width, height: layout.height };
     let folder = netFolder(folderId);
     if (!folder)
         folder = await Folder.create({ name: "NET", type: "Scene" });
@@ -521,7 +535,12 @@ export async function buildScene(plan, folderId) {
     for (let n = 2; game.scenes?.some(s => s.name === name); n++)
         name = `${String(plan.name ?? "").trim() || "NET Architecture"} (${n})`;
     const data = await templateScene(plan.animated);
-    Object.assign(data, { name, folder: folder?.id ?? null, width: layout.width, height: layout.height, navigation: false });
+    Object.assign(data, { name, folder: folder?.id ?? null, ...size, navigation: false });
+    if (background) {
+        data.background = { src: background };
+        data.foreground = null;
+        delete data.thumb; // Foundry makes a new one
+    }
     const scene = await Scene.create(data);
     if (!scene)
         return;
@@ -651,7 +670,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
     constructor(folderId) {
         super({});
         this.folderId = folderId;
-        this.plan = { name: "", autoName: true, dv: 8, animated: true, rows: [] };
+        this.plan = { name: "", autoName: true, dv: 8, animated: true, background: "default", backgroundSrc: "", rows: [] };
         this.plan.rows = generatePlan({ ...this.gen, dv: this.plan.dv });
     }
     static DEFAULT_OPTIONS = {
@@ -772,6 +791,7 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         <label class="cprnet-arch-check" title="Names the architecture after its contents: DV, F = floors of the longest way, B = branches, File, CN = Control Nodes, Black ICE, Demons. Only the GM sees this name."><input type="checkbox" data-plan="autoName" ${p.autoName ? "checked" : ""}> Auto Name</label>
         <label>Difficulty <select data-plan="dv" title="Sets the DV of every Password, File and Control Node">${DVS.map(d => `<option value="${d}" ${p.dv === d ? "selected" : ""}>DV ${d}</option>`).join("")}</select></label>
         <label class="cprnet-arch-check"><input type="checkbox" data-plan="animated" ${p.animated ? "checked" : ""}> animated</label>
+        ${this.backgroundHTML()}
       </section>
       <section class="cprnet-arch-gen">
         ${num("floors", "Floors", 3, 18, "Length of the main row, Root included – branches come on top")}${pick("branches", "Branches", 6)}${pick("ice", "Black ICE", 12)}${pick("nodes", "Control Nodes", 12)}${pick("files", "Files", 12)}
@@ -786,6 +806,22 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
         <button type="button" data-arch="build" ${stops.length ? `disabled title="${esc(stops.join("\n"))}"` : ""}><i class="fas fa-hammer"></i> Build scene</button>
       </footer>`;
         return head + `<div class="cprnet-arch-main"><div class="cprnet-arch-grid">${this.gridHTML()}</div>${this.menuHTML()}</div>` + foot;
+    }
+    backgroundHTML() {
+        const p = this.plan, own = defaultBackground();
+        if (p.background === "system" && !own)
+            p.background = "default";
+        const options = [["default", "Default background"], ...(own ? [["system", "System NET map"]] : []), ["custom", "Custom…"]];
+        const title = p.background === "default" ? (own ? `Default background: ${own}` : "The system's NET map – another default can be set in the Game Settings") : "";
+        return `<label>Background <select data-plan="background" title="${esc(title)}">${options.map(([v, l]) => `<option value="${v}" ${p.background === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`
+            + (p.background === "custom" ? `<span class="cprnet-arch-bg"><input type="text" data-plan="backgroundSrc" value="${esc(p.backgroundSrc)}" title="${esc(p.backgroundSrc)}" placeholder="Image or video" aria-label="Background image or video"><button type="button" data-arch="browse" title="Choose an image or video"><i class="fas fa-file-import"></i></button></span>` : "");
+    }
+    browseBackground() {
+        const Picker = foundry.applications.apps.FilePicker.implementation;
+        void new Picker({ type: "imagevideo", current: this.plan.backgroundSrc || defaultBackground(), callback: (src) => {
+            this.plan.backgroundSrc = src;
+            this.render();
+        } }).browse();
     }
     gridHTML() {
         const p = this.plan, cols = Math.max(1, ...p.rows.map(r => r.start + r.floors.length)) + 1;
@@ -947,6 +983,8 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
                 this.sel = { row: 0, i: 0 };
                 this.menu = false;
                 break;
+            case "browse":
+                return void this.browseBackground();
             case "build":
                 return void buildScene(p, this.folderId).catch(error => { console.error(MODULE, "NET Architect", error); ui.notifications.error(`NET Architect: ${error.message}`); });
             case "add": {
@@ -1097,6 +1135,14 @@ export class NetArchitect extends foundry.applications.api.ApplicationV2 {
             }
             else if (key === "animated")
                 p.animated = t.checked;
+            else if (key === "background") {
+                p.background = t.value;
+                this.render();
+                if (t.value === "custom" && !p.backgroundSrc)
+                    this.browseBackground();
+            }
+            else if (key === "backgroundSrc")
+                p.backgroundSrc = t.title = t.value.trim();
             else if (key === "dv") {
                 p.dv = Number(t.value);
                 for (const row of p.rows)
@@ -1291,6 +1337,11 @@ export function openArchitect(folderId) {
 }
 const inNetFolder = (folder) => { for (let f = folder; f; f = f.folder) if (/^net$/i.test(String(f.name ?? ""))) return true; return false; };
 export function registerArchitect() {
+    game.settings.register(MODULE, "netArchBackground", {
+        name: "Default background",
+        hint: "Image or video behind the scenes the NET Architect builds (\"Default background\" there). Empty: the NET map of the Cyberpunk RED system. Scenes that exist already stay as they are.",
+        scope: "world", config: true, type: String, filePicker: "imagevideo", default: "",
+    });
     // Scenes tab: a button next to "Create Scene" (GM)
     Hooks.on("renderSceneDirectory", (app, html) => {
         const root = elementOf(html);

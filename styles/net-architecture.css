@@ -577,6 +577,8 @@
 .cprnet-architect section label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .cprnet-architect section input[type="number"] { width: 3.4em; }
 .cprnet-architect .cprnet-arch-name input { width: 19em; }
+.cprnet-architect .cprnet-arch-bg { display: flex; align-items: center; gap: 4px; }
+.cprnet-architect .cprnet-arch-bg input { width: 14em; }
 .cprnet-architect .cprnet-arch-check input { margin: 0; }
 .cprnet-arch-info { position: fixed; z-index: 10000; width: 300px; max-height: calc(100vh - 8px); overflow: hidden; padding: 8px 10px; pointer-events: none; background: #0b1a20; border: 1px solid #64f1df; border-radius: 4px; box-shadow: 0 4px 16px #000c; color: #d7f3ef; font-size: 13px; line-height: 1.35; }
 .cprnet-arch-info header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
